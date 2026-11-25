@@ -12,6 +12,7 @@ import android.hardware.usb.UsbManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import androidx.documentfile.provider.DocumentFile
 import com.senzaproject.senzatools.data.OperationLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,9 +59,35 @@ data class WritePending(
     val partitionName: String,
     val entry: GptParser.Entry,
     val imageUri: Uri,
+    /** Ukuran setelah di-expand (untuk sparse image = ukuran sebenarnya di partisi). */
     val imageSize: Long,
-    val fitsInPartition: Boolean
+    val fitsInPartition: Boolean,
+    val sparse: Boolean = false
 )
+
+/** Satu partisi dalam rencana flash full firmware. */
+data class FwItem(
+    val partition: String,
+    val fileName: String,
+    val uri: Uri,
+    val entry: GptParser.Entry,
+    val imageBytes: Long,
+    val sparse: Boolean
+)
+
+/** Rencana flash full firmware yang menunggu konfirmasi. Belum ada yang ditulis. */
+data class FwPlan(
+    val folderName: String,
+    val items: List<FwItem>,
+    val skipped: List<String>,
+    val warnings: List<String>,
+    val blockers: List<String>
+)
+
+/** Progres tulis yang sedang berjalan (satu partisi atau full firmware). */
+data class FwRun(val index: Int, val total: Int, val partition: String, val phase: String, val done: Long, val of: Long)
+
+data class FwReport(val ok: Boolean, val lines: List<String>)
 
 data class FlashToolState(
     val stage: FlashStage = FlashStage.IDLE,
@@ -75,7 +102,10 @@ data class FlashToolState(
     val folderPreloaderCandidates: List<FolderFirmwareSearch.PreloaderCandidate> = emptyList(),
     val folderScanInfo: String? = null,
     val gptEntries: List<GptParser.Entry> = emptyList(),
-    val writePending: WritePending? = null
+    val writePending: WritePending? = null,
+    val fwPlan: FwPlan? = null,
+    val fwRun: FwRun? = null,
+    val fwReport: FwReport? = null
 )
 
 /**
@@ -93,7 +123,10 @@ data class FlashFiles(
     val running: Boolean = false,
     val waiting: Boolean = false,
     val preview: String? = null,
-    val note: String? = null
+    val note: String? = null,
+    val firmwareFolderName: String? = null,
+    /** Verifikasi checksum (baca ulang + SHA-256) setelah tiap tulis partisi. */
+    val verify: Boolean = true
 )
 
 /**
@@ -825,10 +858,9 @@ class FlashToolEngine(private val ctx: Context, private val log: OperationLog) {
             )
             return
         }
-        val size = try {
-            ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-        } catch (t: Throwable) { -1L }
-        if (size < 0) {
+        val info = ImageWriter.inspect(ctx, uri)
+        val size = info?.expandedBytes ?: -1L
+        if (info == null) {
             _state.value = _state.value.copy(
                 stage = FlashStage.ERROR,
                 errorStage = "write_file_size",
@@ -842,7 +874,8 @@ class FlashToolEngine(private val ctx: Context, private val log: OperationLog) {
                 entry = entry,
                 imageUri = uri,
                 imageSize = size,
-                fitsInPartition = size <= entry.sizeBytes
+                fitsInPartition = size <= entry.sizeBytes,
+                sparse = info.sparse
             )
         )
     }
@@ -859,7 +892,9 @@ class FlashToolEngine(private val ctx: Context, private val log: OperationLog) {
         if (blockedByIo()) return
         val sess = session
         val pending = _state.value.writePending
-        if (sess == null || pending == null || !pending.fitsInPartition || _state.value.stage != FlashStage.GPT_READY) {
+        if (sess == null || pending == null || !pending.fitsInPartition ||
+            (_state.value.stage != FlashStage.GPT_READY && _state.value.stage != FlashStage.WRITE_DONE)
+        ) {
             _state.value = _state.value.copy(
                 stage = FlashStage.ERROR,
                 errorStage = "write_not_ready",
@@ -867,38 +902,190 @@ class FlashToolEngine(private val ctx: Context, private val log: OperationLog) {
             )
             return
         }
-        _state.value = _state.value.copy(stage = FlashStage.WRITING, writePending = null, errorStage = null, errorMessage = null)
+        cancelFlag = false
+        val verify = _files.value.verify
+        _state.value = _state.value.copy(
+            stage = FlashStage.WRITING, writePending = null, errorStage = null, errorMessage = null, fwReport = null,
+            fwRun = FwRun(0, 1, pending.partitionName, "Menulis", 0, pending.imageSize)
+        )
         scope.launch {
-            val bytes = try {
-                ctx.contentResolver.openInputStream(pending.imageUri)?.use { it.readBytes() }
-            } catch (t: Throwable) { null }
-            if (bytes == null) {
-                postDaError(sess, "write_read_image", "Gagal membaca file gambar untuk partisi \"${pending.partitionName}\".")
-                return@launch
-            }
-            val addr = pending.entry.firstLba * 512L
-            val result = try {
-                XFlashProtocol.writeData(sess.conn, sess.intf, XFlashProtocol.STORAGE_EMMC, XFlashProtocol.PARTTYPE_USER, addr, bytes)
+            val out = try {
+                ImageWriter.write(ctx, sess.conn, sess.intf, pending.entry, pending.imageUri, verify, { cancelFlag }) { phase, done, total ->
+                    _state.update { st -> st.copy(fwRun = FwRun(0, 1, pending.partitionName, phase, done, total)) }
+                }
             } catch (t: Throwable) {
-                XFlashProtocol.XResult.Error("exception", t.message ?: t.toString())
+                ImageWriter.Outcome(false, 0, null, false, "exception", t.message ?: t.toString())
             }
             withContext(Dispatchers.Main) {
-                when (result) {
-                    is XFlashProtocol.XResult.Ok -> {
-                        log.add("FlashTool", "Tulis partisi ${pending.partitionName}", "OK: ${bytes.size} byte")
-                        _state.value = _state.value.copy(
-                            stage = FlashStage.WRITE_DONE,
-                            info = "Selesai menulis ${bytes.size} byte ke partisi \"${pending.partitionName}\"."
-                        )
+                log.add("FlashTool", "Tulis partisi ${pending.partitionName}", (if (out.ok) "OK: " else "ERROR[${out.errorStage}]: ") + out.message)
+                _state.value = if (out.ok) {
+                    _state.value.copy(stage = FlashStage.WRITE_DONE, info = out.message, fwRun = null)
+                } else {
+                    _state.value.copy(stage = FlashStage.ERROR, errorStage = out.errorStage, errorMessage = out.message, fwRun = null)
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ Flash full firmware
+
+    @Volatile private var cancelFlag = false
+    @Volatile private var firmwareTree: Uri? = null
+
+    /** Partisi berisi data unik perangkat (IMEI/kalibrasi). Tidak dicentang otomatis dari scatter. */
+    private val identityPartitions = setOf("nvram", "nvdata", "nvcfg", "protect1", "protect2", "proinfo", "persist")
+    private val lockPartitions = setOf("seccfg")
+
+    /** Minta berhenti di antara dua segmen. Segmen yang sedang dikirim selesai dulu. */
+    fun cancelRun() { cancelFlag = true }
+
+    fun selectFirmwareFolder(uri: Uri) {
+        firmwareTree = uri
+        val name = try { DocumentFile.fromTreeUri(ctx, uri)?.name } catch (_: Throwable) { null } ?: uri.lastPathSegment ?: "folder"
+        log.add("FlashTool", "Pilih folder firmware", name)
+        _files.update { it.copy(firmwareFolderName = name, note = null) }
+        _state.update { it.copy(fwPlan = null) }
+    }
+
+    fun clearFirmwareFolder() {
+        firmwareTree = null
+        _files.update { it.copy(firmwareFolderName = null) }
+        _state.update { it.copy(fwPlan = null) }
+    }
+
+    fun setVerify(on: Boolean) { _files.update { it.copy(verify = on) } }
+
+    fun dismissFwReport() { _state.update { it.copy(fwReport = null) } }
+
+    fun cancelFlashAll() { _state.update { it.copy(fwPlan = null) } }
+
+    private fun indexTree(tree: Uri): Map<String, DocumentFile> {
+        val root = DocumentFile.fromTreeUri(ctx, tree) ?: return emptyMap()
+        val map = HashMap<String, DocumentFile>()
+        var count = 0
+        fun walk(dir: DocumentFile, depth: Int) {
+            if (depth > 4 || count > 3000) return
+            for (c in dir.listFiles()) {
+                if (count > 3000) return
+                if (c.isDirectory) { walk(c, depth + 1); continue }
+                val n = c.name ?: continue
+                count++
+                map.putIfAbsent(n.lowercase(), c)
+            }
+        }
+        walk(root, 0)
+        return map
+    }
+
+    /**
+     * Susun rencana flash full firmware dari partisi tercentang di scatter + file di folder firmware.
+     * Murni baca — belum menulis apa pun. Partisi tanpa file, melebihi ukuran partisi, atau tidak
+     * dikenali sebagai image menjadi BLOCKER (tombol konfirmasi dikunci).
+     */
+    fun prepareFlashAll() {
+        if (blockedByIo()) return
+        val f = _files.value
+        val sc = f.scatter
+        val tree = firmwareTree
+        val st = _state.value
+        fun note(msg: String) { _files.update { it.copy(note = msg) } }
+        if (sc == null) { note("Pilih file scatter dulu."); return }
+        if (tree == null) { note("Pilih folder firmware (berisi file .img sesuai scatter) dulu."); return }
+        if (session == null || (st.stage != FlashStage.GPT_READY && st.stage != FlashStage.WRITE_DONE)) {
+            note("Sesi belum sampai tahap GPT. Tekan START / TUNGGU DA dan tunggu partisi terbaca dulu.")
+            return
+        }
+        scope.launch {
+            val index = try { indexTree(tree) } catch (_: Throwable) { emptyMap() }
+            val gpt = st.gptEntries.associateBy { it.name.lowercase() }
+            val items = ArrayList<FwItem>()
+            val skipped = ArrayList<String>()
+            val warnings = ArrayList<String>()
+            val blockers = ArrayList<String>()
+            for (p in sc.partitions.filter { it.flashable && it.name in f.selected }) {
+                val entry = gpt[p.name.lowercase()]
+                if (entry == null) {
+                    skipped.add("${p.name} — tidak ada di GPT (mis. preloader di area boot), tidak ditulis di sini")
+                    continue
+                }
+                val doc = index[p.fileName.lowercase()]
+                if (doc == null) { blockers.add("File ${p.fileName} (untuk ${p.name}) tidak ada di folder firmware."); continue }
+                val info = ImageWriter.inspect(ctx, doc.uri)
+                if (info == null) { blockers.add("File ${p.fileName} tidak bisa dibaca / format image tidak valid."); continue }
+                if (info.expandedBytes > entry.sizeBytes) {
+                    blockers.add("${p.fileName} (${ScatterFile.formatSize(info.expandedBytes)}) lebih besar dari partisi ${p.name} (${ScatterFile.formatSize(entry.sizeBytes)}).")
+                    continue
+                }
+                val key = p.name.lowercase()
+                if (key in identityPartitions) warnings.add("${p.name} berisi data unik perangkat (IMEI/kalibrasi) — menimpanya bisa menghilangkan IMEI.")
+                if (key in lockPartitions) warnings.add("${p.name} menentukan status kunci bootloader — menimpanya bisa mengubah status itu.")
+                items.add(FwItem(p.name, p.fileName, doc.uri, entry, info.expandedBytes, info.sparse))
+            }
+            if (items.isEmpty() && blockers.isEmpty()) blockers.add("Tidak ada partisi yang bisa ditulis dari pilihan ini.")
+            val plan = FwPlan(f.firmwareFolderName ?: "folder", items, skipped, warnings, blockers)
+            log.add("FlashTool", "Rencana flash full firmware", "${items.size} partisi, ${blockers.size} blocker, ${skipped.size} dilewati")
+            withContext(Dispatchers.Main) { _state.update { it.copy(fwPlan = plan, fwReport = null) } }
+        }
+    }
+
+    /**
+     * Tulis semua partisi di rencana, berurutan, berhenti di kegagalan pertama. INI MENULIS KE
+     * PENYIMPANAN PERMANEN. Hanya jalan kalau rencana tanpa blocker dan pengguna sudah konfirmasi.
+     */
+    fun confirmFlashAll() {
+        if (blockedByIo()) return
+        val sess = session
+        val st = _state.value
+        val plan = st.fwPlan
+        if (sess == null || plan == null || plan.blockers.isNotEmpty() || plan.items.isEmpty() ||
+            (st.stage != FlashStage.GPT_READY && st.stage != FlashStage.WRITE_DONE)
+        ) {
+            _state.update {
+                it.copy(stage = FlashStage.ERROR, errorStage = "fw_not_ready",
+                    errorMessage = "Kondisi flash full firmware belum terpenuhi (sesi/GPT/rencana/blocker).")
+            }
+            return
+        }
+        cancelFlag = false
+        val verify = _files.value.verify
+        val first = plan.items.first()
+        _state.update {
+            it.copy(stage = FlashStage.WRITING, fwPlan = null, fwReport = null, errorStage = null, errorMessage = null,
+                fwRun = FwRun(0, plan.items.size, first.partition, "Menulis", 0, first.imageBytes))
+        }
+        scope.launch {
+            val lines = ArrayList<String>()
+            var ok = true
+            var errStage: String? = null
+            for ((i, item) in plan.items.withIndex()) {
+                if (cancelFlag) { ok = false; errStage = "write_cancelled"; lines.add("Dibatalkan sebelum ${item.partition}."); break }
+                val out = try {
+                    ImageWriter.write(ctx, sess.conn, sess.intf, item.entry, item.uri, verify, { cancelFlag }) { phase, done, total ->
+                        _state.update { s -> s.copy(fwRun = FwRun(i, plan.items.size, item.partition, phase, done, total)) }
                     }
-                    is XFlashProtocol.XResult.Error -> {
-                        log.add("FlashTool", "Tulis partisi ${pending.partitionName}", "ERROR[${result.stage}]: ${result.message}")
-                        _state.value = _state.value.copy(
-                            stage = FlashStage.ERROR,
-                            errorStage = result.stage,
-                            errorMessage = result.message
-                        )
-                    }
+                } catch (t: Throwable) {
+                    ImageWriter.Outcome(false, 0, null, false, "exception", t.message ?: t.toString())
+                }
+                log.add("FlashTool", "Flash ${item.partition} (${i + 1}/${plan.items.size})", (if (out.ok) "OK: " else "ERROR[${out.errorStage}]: ") + out.message)
+                lines.add((if (out.ok) "✓ " else "✗ ") + out.message)
+                if (!out.ok) { ok = false; errStage = out.errorStage; break }
+            }
+            val done = lines.count { it.startsWith("✓") }
+            val summary = if (ok) {
+                "Flash selesai: $done/${plan.items.size} partisi" + if (verify) ", semua terverifikasi SHA-256." else " (tanpa verifikasi)."
+            } else {
+                "Flash BERHENTI setelah $done/${plan.items.size} partisi. Jangan reboot sebelum partisi yang gagal ditulis ulang."
+            }
+            withContext(Dispatchers.Main) {
+                _state.update {
+                    it.copy(
+                        stage = if (ok) FlashStage.WRITE_DONE else FlashStage.ERROR,
+                        info = if (ok) summary else it.info,
+                        errorStage = if (ok) null else errStage,
+                        errorMessage = if (ok) null else summary,
+                        fwRun = null,
+                        fwReport = FwReport(ok, listOf(summary) + lines)
+                    )
                 }
             }
         }
@@ -1033,10 +1220,16 @@ class FlashToolEngine(private val ctx: Context, private val log: OperationLog) {
             when (val r = ScatterFile.parse(String(bytes, Charsets.UTF_8))) {
                 is ScatterFile.Result.Error -> _files.update { it.copy(note = r.message) }
                 is ScatterFile.Result.Ok -> {
-                    val all = r.scatter.partitions.filter { it.flashable }.map { it.name }.toSet()
+                    val flashable = r.scatter.partitions.filter { it.flashable }.map { it.name }.toSet()
+                    val all = flashable.filterNot { it.lowercase() in identityPartitions || it.lowercase() in lockPartitions }.toSet()
+                    val off = flashable - all
                     log.add("FlashTool", "Pilih scatter", "OK: $name (${r.scatter.partitions.size} partisi, platform ${r.scatter.platform})")
                     _files.update {
-                        it.copy(scatterName = name, scatter = r.scatter, selected = all, preview = null, note = null)
+                        it.copy(
+                            scatterName = name, scatter = r.scatter, selected = all, preview = null,
+                            note = if (off.isEmpty()) null
+                            else "Tidak dicentang otomatis (data unik/kunci perangkat): ${off.sorted().joinToString(", ")}. Centang sendiri kalau memang perlu."
+                        )
                     }
                 }
             }

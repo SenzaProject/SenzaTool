@@ -50,6 +50,7 @@ object ScatterFile {
 
     fun parse(text: String): Result {
         if (text.isBlank()) return Result.Error("File scatter kosong.")
+        if (text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').startsWith("<")) return ScatterXml.parse(text)
         var platform = ""
         var project = ""
         var storage = ""
@@ -110,7 +111,7 @@ object ScatterFile {
         return Result.Ok(Parsed(platform, project, storage, configVersion, parts))
     }
 
-    private fun parseNum(s: String?): Long? {
+    internal fun parseNum(s: String?): Long? {
         if (s.isNullOrBlank()) return null
         val t = s.trim()
         return try {

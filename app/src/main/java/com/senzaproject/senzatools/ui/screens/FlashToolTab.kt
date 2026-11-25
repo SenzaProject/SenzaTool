@@ -61,6 +61,9 @@ fun FlashToolTab(s: ServiceLocator) {
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) s.flashTool.searchFolder(uri)
     }
+    val firmwareFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) s.flashTool.selectFirmwareFolder(uri)
+    }
     var writeTargetPartition by rememberSaveable { mutableStateOf<String?>(null) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val part = writeTargetPartition
@@ -199,9 +202,92 @@ fun FlashToolTab(s: ServiceLocator) {
         files.preview?.let { Mono(it, size = 11) }
     }
 
+    // ------------------------------------------------------------------ Flash full firmware
+    val canFlashAll = (st.stage == FlashStage.GPT_READY || st.stage == FlashStage.WRITE_DONE) &&
+        files.scatter != null && files.firmwareFolderName != null
+    GlassCard {
+        Heading("Flash Full Firmware")
+        FileSlot("Folder firmware", files.firmwareFolderName,
+            "Folder berisi file .img sesuai nama di scatter (system.img sparse didukung)",
+            onPick = { firmwareFolderPicker.launch(null) }, onClear = { s.flashTool.clearFirmwareFolder() },
+            pickLabel = "Pilih Folder")
+        Row(Modifier.fillMaxWidth().clickableNoRipple { s.flashTool.setVerify(!files.verify) }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = files.verify,
+                onCheckedChange = { s.flashTool.setVerify(it) },
+                colors = CheckboxDefaults.colors(checkedColor = g.accent, uncheckedColor = g.textDim)
+            )
+            Column(Modifier.weight(1f)) {
+                Body("Verifikasi checksum setelah tulis")
+                Caption("Baca ulang partisi lalu bandingkan SHA-256. Lebih lama, tapi memastikan data benar-benar masuk.")
+            }
+        }
+        GlassButton(
+            "Susun Rencana Flash",
+            { s.flashTool.prepareFlashAll() },
+            Modifier.fillMaxWidth(),
+            primary = true,
+            enabled = canFlashAll && st.stage != FlashStage.WRITING
+        )
+        if (!canFlashAll) {
+            val why = when {
+                files.scatter == null -> "Pilih file scatter dulu."
+                files.firmwareFolderName == null -> "Pilih folder firmware dulu."
+                else -> "Tunggu sesi sampai partisi terbaca (tekan START / TUNGGU DA)."
+            }
+            Caption(why, color = g.warn)
+        }
+    }
+
+    st.fwPlan?.let { plan ->
+        GlassCard(strong = true) {
+            Heading("Konfirmasi Flash Full Firmware")
+            KeyValue("Folder", plan.folderName)
+            KeyValue("Partisi ditulis", "${plan.items.size}")
+            KeyValue("Total data", ScatterFile.formatSize(plan.items.sumOf { it.imageBytes }))
+            plan.items.forEach { Caption("• ${it.partition} ← ${it.fileName} • ${ScatterFile.formatSize(it.imageBytes)}${if (it.sparse) " • sparse" else ""}") }
+            if (plan.skipped.isNotEmpty()) {
+                Caption("Dilewati:")
+                plan.skipped.forEach { Caption("• $it") }
+            }
+            plan.warnings.forEach { Body("⚠ $it", color = g.warn) }
+            if (plan.blockers.isNotEmpty()) {
+                plan.blockers.forEach { Body("DIBLOKIR: $it", color = g.bad) }
+                GlassButton("Tutup", { s.flashTool.cancelFlashAll() })
+            } else {
+                Body(
+                    "MENULIS KE PENYIMPANAN PERMANEN dan tidak bisa dibatalkan di tengah partisi. " +
+                        "Jangan cabut kabel USB dan jangan tutup aplikasi sampai selesai.",
+                    color = g.warn
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassButton("Batal", { s.flashTool.cancelFlashAll() }, Modifier.weight(1f))
+                    GlassButton("Ya, Flash Sekarang", { s.flashTool.confirmFlashAll() }, Modifier.weight(1.4f), primary = true)
+                }
+            }
+        }
+    }
+
+    st.fwRun?.let { r ->
+        GlassCard(strong = true) {
+            Heading(if (r.total > 1) "${r.phase} ${r.partition} (${r.index + 1}/${r.total})" else "${r.phase} ${r.partition}")
+            BarMeter(if (r.of > 0) (r.done.toFloat() / r.of.toFloat()) * 100f else 0f, progress = true)
+            Caption("${ScatterFile.formatSize(r.done)} / ${ScatterFile.formatSize(r.of)}")
+            Body("Jangan cabut kabel USB dan jangan tutup aplikasi.", color = g.warn)
+            GlassButton("Berhenti setelah segmen ini", { s.flashTool.cancelRun() }, danger = true)
+        }
+    }
+
+    st.fwReport?.let { r ->
+        GlassCard(strong = true) {
+            Heading(if (r.ok) "Flash selesai" else "Flash gagal / berhenti")
+            r.lines.forEach { Body(it, color = if (r.ok) g.good else g.bad) }
+            GlassButton("Tutup", { s.flashTool.dismissFwReport() })
+        }
+    }
+
     // Backup & Restore IMEI: selalu tampil tepat di bawah Scatter supaya mudah ditemukan.
     ImeiSection(s)
-    ImeiManualCard(s)
 
     val tahap2Visible = st.stage == FlashStage.IDENTIFIED || st.stage == FlashStage.DA_PARSING ||
         st.stage == FlashStage.DA_MATCHED || st.stage == FlashStage.DA_SENDING ||
@@ -338,7 +424,9 @@ fun FlashToolTab(s: ServiceLocator) {
         }
     }
 
-    if (st.stage == FlashStage.DA2_READY || st.stage == FlashStage.GPT_READING || st.stage == FlashStage.GPT_READY) {
+    if (st.stage == FlashStage.DA2_READY || st.stage == FlashStage.GPT_READING || st.stage == FlashStage.GPT_READY ||
+        (st.stage == FlashStage.WRITE_DONE && st.gptEntries.isNotEmpty())
+    ) {
         GlassCard {
             Heading("Tahap 6 — Baca partition table (GPT)")
             Body(
@@ -354,7 +442,7 @@ fun FlashToolTab(s: ServiceLocator) {
                 primary = true,
                 enabled = st.stage == FlashStage.DA2_READY
             )
-            if (st.stage == FlashStage.GPT_READY) {
+            if (st.stage == FlashStage.GPT_READY || st.stage == FlashStage.WRITE_DONE) {
                 Caption("${st.gptEntries.size} partisi terbaca:")
                 st.gptEntries.forEach { p ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -376,11 +464,12 @@ fun FlashToolTab(s: ServiceLocator) {
             Body(
                 "MENULIS KE PENYIMPANAN PERMANEN. Pilih file dari daftar partisi Tahap 6 lewat tombol " +
                     "\"Tulis ke sini\". File yang lebih besar dari ukuran partisi akan DIBLOKIR otomatis — " +
-                    "menulis melebihi batas partisi bisa menimpa partisi tetangganya.",
+                    "menulis melebihi batas partisi bisa menimpa partisi tetangganya. Untuk banyak partisi sekaligus " +
+                    "pakai kartu \"Flash Full Firmware\". Verifikasi checksum diatur di kartu itu juga.",
                 dim = true
             )
             when (st.stage) {
-                FlashStage.WRITING -> Body("Sedang menulis… jangan cabut kabel USB.", color = g.warn)
+                FlashStage.WRITING -> if (st.fwRun == null) Body("Sedang menulis… jangan cabut kabel USB.", color = g.warn)
                 FlashStage.WRITE_DONE -> Body(st.info ?: "Tulis selesai.", color = g.good)
                 else -> {}
             }
@@ -393,7 +482,8 @@ fun FlashToolTab(s: ServiceLocator) {
             Heading("Konfirmasi tulis partisi")
             KeyValue("Partisi", pending.partitionName)
             KeyValue("Ukuran partisi", ScatterFile.formatSize(pending.entry.sizeBytes))
-            KeyValue("Ukuran file", ScatterFile.formatSize(pending.imageSize))
+            KeyValue("Ukuran file", ScatterFile.formatSize(pending.imageSize) + if (pending.sparse) " (sparse, setelah di-expand)" else "")
+            KeyValue("Verifikasi SHA-256", if (files.verify) "Ya" else "Tidak")
             if (!pending.fitsInPartition) {
                 Body(
                     "DIBLOKIR: file ini lebih besar dari partisi tujuan. Tidak bisa dilanjutkan — " +

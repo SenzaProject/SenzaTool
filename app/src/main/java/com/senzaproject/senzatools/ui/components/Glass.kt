@@ -500,10 +500,10 @@ fun LineChart(
 }
 
 @Composable
-fun BarMeter(percent: Float, modifier: Modifier = Modifier) {
+fun BarMeter(percent: Float, modifier: Modifier = Modifier, progress: Boolean = false) {
     val g = LocalGlass.current
     val p by animateFloatAsState((percent / 100f).coerceIn(0f, 1f), tween(500), label = "bar")
-    val color = if (percent >= 90f) g.bad else if (percent >= 75f) g.warn else g.accent2
+    val color = if (progress) g.accent2 else if (percent >= 90f) g.bad else if (percent >= 75f) g.warn else g.accent2
     Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(g.glassFillStrong)) {
         Box(Modifier.fillMaxSize(p).clip(RoundedCornerShape(50)).background(color))
     }
