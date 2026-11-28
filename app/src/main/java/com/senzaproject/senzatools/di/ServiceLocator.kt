@@ -28,6 +28,10 @@ class ServiceLocator(val app: Application) {
     val logs by lazy { com.senzaproject.senzatools.platform.root.LogTools(access) }
     val selinux by lazy { com.senzaproject.senzatools.platform.root.SelinuxControl(access) }
     val zram by lazy { com.senzaproject.senzatools.platform.root.ZramTuner(app, access) }
+    val rotation by lazy { com.senzaproject.senzatools.platform.root.RotationTweak(app, access) }
+    val thermal by lazy { com.senzaproject.senzatools.platform.root.ThermalTuner(app, access) }
+    val hibernation by lazy { com.senzaproject.senzatools.platform.root.HibernationEngine(app, operationLog) }
+    val brightness by lazy { com.senzaproject.senzatools.platform.root.BrightnessFixEngine(app, operationLog) }
     val diagnostics by lazy { SmartDiagnostics(app, device) }
     val monitor by lazy { PerformanceMonitor(device, access) }
     val history by lazy { HistoryStore(app) }

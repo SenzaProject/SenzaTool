@@ -30,13 +30,13 @@ fun copyText(ctx: Context, label: String, text: String) {
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
-private val TABS = listOf("Daya", "Ekspor", "Pintasan", "Game", "DPI", "RAM", "zRAM", "DNS", "Logcat", "SELinux", "Sinyal", "Charger", "Kernel", "Fake Device")
+private val TABS = listOf("Daya", "Ekspor", "Pintasan", "Game", "DPI", "RAM", "zRAM", "DNS", "Logcat", "SELinux", "Sinyal", "Charger", "Kernel", "Fake Device", "Rotasi", "Thermal", "Hibernation", "Brightness Fix")
 
 /** Alat bantu praktis untuk pengembang ROM, tanpa internet. */
 @Composable
 fun UtilitiesScreen(s: ServiceLocator) {
     var tab by rememberSaveable { mutableStateOf(0) }
-    ScreenScaffold("Toolkit", "Daya, game, DPI, RAM, zRAM, DNS, logcat, SELinux, sinyal, charger, dan fake device") {
+    ScreenScaffold("Toolkit", "Daya, game, DPI, RAM, zRAM, DNS, logcat, SELinux, sinyal, charger, fake device, rotasi, thermal, hibernation, dan brightness fix") {
         ChipRow(TABS, tab) { tab = it }
         when (tab) {
             0 -> PowerTab(s)
@@ -52,7 +52,11 @@ fun UtilitiesScreen(s: ServiceLocator) {
             10 -> SignalTab(s)
             11 -> ChargerTab(s)
             12 -> KernelTab(s)
-            else -> FakeDeviceTab(s)
+            13 -> FakeDeviceTab(s)
+            14 -> RotationTab(s)
+            15 -> ThermalTab(s)
+            16 -> HibernationTab(s)
+            else -> BrightnessFixTab(s)
         }
     }
 }
