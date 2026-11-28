@@ -30,9 +30,13 @@ import kotlin.math.sign
 object BrightnessCurve {
     const val MAX_LUX = 20000f
 
+    /** Di bawah ini dianggap gelap total (ruangan tanpa lampu): kecerahan jatuh ke minimum. */
+    const val DARK_LUX = 3f
+
     /** Skala logaritmik (mata menilai cahaya secara logaritmik), dibentuk gamma: makin besar gamma makin redup di ruangan. */
     fun map(lux: Float, minB: Int, maxB: Int, gamma: Float): Int {
-        val x = (ln(1f + lux.coerceAtLeast(0f)) / ln(1f + MAX_LUX)).coerceIn(0f, 1f)
+        val l = (lux - DARK_LUX).coerceAtLeast(0f)
+        val x = (ln(1f + l) / ln(1f + (MAX_LUX - DARK_LUX))).coerceIn(0f, 1f)
         return (minB + (maxB - minB) * x.pow(gamma)).roundToInt().coerceIn(minB, maxB)
     }
 }
@@ -52,7 +56,7 @@ class BrightnessFixEngine(private val ctx: Context, private val log: OperationLo
 
     companion object {
         val CURVES = listOf("Hemat" to 2.0f, "Normal" to 1.6f, "Terang" to 1.25f)
-        val MINS = listOf(5, 15, 30)
+        val MINS = listOf(1, 5, 15, 30)
         val MAXS = listOf(180, 220, 255)
     }
 
@@ -69,8 +73,8 @@ class BrightnessFixEngine(private val ctx: Context, private val log: OperationLo
         get() = prefs.getInt("curve", 1).coerceIn(0, CURVES.lastIndex)
         set(v) { prefs.edit().putInt("curve", v.coerceIn(0, CURVES.lastIndex)).apply() }
     var minIdx: Int
-        get() = prefs.getInt("min", 1).coerceIn(0, MINS.lastIndex)
-        set(v) { prefs.edit().putInt("min", v.coerceIn(0, MINS.lastIndex)).apply() }
+        get() = prefs.getInt("min2", 0).coerceIn(0, MINS.lastIndex)
+        set(v) { prefs.edit().putInt("min2", v.coerceIn(0, MINS.lastIndex)).apply() }
     var maxIdx: Int
         get() = prefs.getInt("max", 2).coerceIn(0, MAXS.lastIndex)
         set(v) { prefs.edit().putInt("max", v.coerceIn(0, MAXS.lastIndex)).apply() }
@@ -182,7 +186,7 @@ class BrightnessFixEngine(private val ctx: Context, private val log: OperationLo
 
     private fun writeBrightness(v: Int): Boolean = try {
         lastWritten = v
-        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, v)
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, v.coerceIn(1, 255))
         true
     } catch (_: Throwable) {
         false

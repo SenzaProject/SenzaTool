@@ -15,6 +15,12 @@ class BrightnessCurveTest {
     }
 
     @Test
+    fun ruanganGelapTotalMentokDiMinimum() {
+        assertEquals(1, BrightnessCurve.map(0f, 1, 255, 1.6f))
+        assertEquals(1, BrightnessCurve.map(BrightnessCurve.DARK_LUX, 1, 255, 1.6f))
+    }
+
+    @Test
     fun naikTerusSeiringCahaya() {
         var prev = -1
         for (lux in listOf(0f, 1f, 5f, 20f, 100f, 400f, 1000f, 5000f, 20000f)) {
