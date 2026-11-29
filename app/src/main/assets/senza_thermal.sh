@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # Dibuat oleh Senza Tools - nonaktifkan thermal throttling dengan penjaga suhu.
-# Mode: disable (matikan mitigasi) | restore (kembalikan) | guard (pantau suhu, pulihkan otomatis bila panas) | status
+# Mode: disable (matikan mitigasi) | restore (kembalikan) | guard (pantau suhu, pulihkan otomatis bila panas) | guardd (guard di latar, terlepas dari sesi) | status
 D=/data/adb/senza_thermal
 ST="$D/state"
 PIDF="$D/guard.pid"
@@ -15,6 +15,33 @@ isme() {
     *senza_thermal*) return 0 ;;
   esac
   return 1
+}
+
+# Jalankan terlepas dari sesi su dan app (setsid bila ada), supaya tetap hidup saat app ditutup atau dipaksa berhenti.
+detach() {
+  if command -v setsid >/dev/null 2>&1; then
+    setsid "$@" >/dev/null 2>&1 < /dev/null &
+  else
+    nohup "$@" >/dev/null 2>&1 < /dev/null &
+  fi
+}
+
+# Catatan keadaan hanya sah bila dibuat pada boot ini, atau bila diminta aktif tiap boot (ada boot.sh).
+# Setelah restart tanpa boot.sh, sistem sudah kembali normal sehingga catatan lama dibuang.
+valid() {
+  [ -f "$ST" ] || return 1
+  [ -f "$D/boot.sh" ] && return 0
+  cur=
+  sv=
+  { read -r cur < /proc/sys/kernel/random/boot_id; } 2>/dev/null
+  [ -f "$D/bootid" ] && read -r sv < "$D/bootid"
+  [ -n "$cur" ] && [ "$cur" = "$sv" ]
+}
+
+drop_stale() {
+  if [ -f "$ST" ] && ! valid; then
+    rm -f "$ST" "$D/bootid"
+  fi
 }
 
 # Zona yang TIDAK disentuh: baterai, charger, USB, PMIC, modem, memori, dan sensor kulit (proteksi perangkat keras).
@@ -170,7 +197,11 @@ case "$MODE" in
       exit 3
     fi
     rm -f "$TRIP"
+    drop_stale
     [ -f "$ST" ] || record
+    bid=
+    { read -r bid < /proc/sys/kernel/random/boot_id; } 2>/dev/null
+    echo "$bid" > "$D/bootid"
     apply_state full
     exit 0
     ;;
@@ -181,7 +212,12 @@ case "$MODE" in
   guard)
     do_guard
     ;;
+  guardd)
+    detach sh "$0" guard
+    exit 0
+    ;;
   status)
+    drop_stale
     if [ -f "$ST" ]; then echo "STATE=ON"; else echo "STATE=OFF"; fi
     gp=
     [ -f "$PIDF" ] && read -r gp < "$PIDF"

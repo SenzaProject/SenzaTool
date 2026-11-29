@@ -46,6 +46,8 @@ class ToolkitService : Service() {
                 if (on) ContextCompat.startForegroundService(ctx, i) else ctx.stopService(i)
             } catch (_: Throwable) {
             }
+            // Pasang atau bersihkan watchdog root supaya fitur tetap jalan walau app dipaksa berhenti.
+            Thread { try { s.daemon.sync() } catch (_: Throwable) {} }.start()
         }
     }
 
@@ -77,6 +79,11 @@ class ToolkitService : Service() {
         }
         ContextCompat.registerReceiver(this, screenReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
         registered = true
+    }
+
+    /** App dibuang dari recents: layanan tetap berjalan. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -149,8 +156,12 @@ class ToolkitService : Service() {
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(pi)
             .build()
-        if (Build.VERSION.SDK_INT >= 34) ServiceCompat.startForeground(this, NID, n, FGS_SPECIAL_USE)
-        else startForeground(NID, n)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) ServiceCompat.startForeground(this, NID, n, FGS_SPECIAL_USE)
+            else startForeground(NID, n)
+        } catch (_: Throwable) {
+            // Dinyalakan dari latar tanpa izin foreground: tetap berjalan sebagai layanan biasa.
+        }
     }
 
     override fun onDestroy() {

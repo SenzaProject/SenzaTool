@@ -20,7 +20,7 @@ import java.io.File
  * Penjaga (assets/senza_thermal.sh mode guard) mengembalikan semuanya sendiri bila suhu baterai atau SoC melewati batas.
  * Ini bukan pengganti proteksi perangkat keras: pemakaian tanpa throttling tetap menaikkan suhu dan memperpendek umur baterai.
  */
-class ThermalTuner(private val ctx: Context, private val access: AccessManager) {
+class ThermalTuner(private val ctx: Context, private val access: AccessManager, private val daemon: ToolkitDaemon) {
 
     data class Status(
         val on: Boolean,
@@ -54,6 +54,11 @@ class ThermalTuner(private val ctx: Context, private val access: AccessManager) 
         get() = prefs.getBoolean("boot_on", false)
         private set(v) { prefs.edit().putBoolean("boot_on", v).apply() }
 
+    /** Dibaca watchdog ([ToolkitDaemon]): true selama thermal sengaja dimatikan dan perlu dijaga. */
+    private var active: Boolean
+        get() = prefs.getBoolean("active", false)
+        set(v) { prefs.edit().putBoolean("active", v).apply() }
+
     private fun batteryTempC(): Double? {
         val st = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         return st?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)?.takeIf { it != Int.MIN_VALUE }?.let { it / 10.0 }
@@ -74,6 +79,7 @@ class ThermalTuner(private val ctx: Context, private val access: AccessManager) 
                 if (i > 0) m[l.substring(0, i).trim()] = l.substring(i + 1).trim()
             }
         }
+        if (access.isRootVerified && m["STATE"] != "ON" && active) active = false
         Status(
             on = m["STATE"] == "ON",
             guard = m["GUARD"] == "ON",
@@ -101,7 +107,9 @@ class ThermalTuner(private val ctx: Context, private val access: AccessManager) 
             return@withContext if (r.output.contains("PANAS")) Res(false, "Suhu perangkat sudah di atas batas penjaga. Dinginkan dulu, lalu coba lagi.")
             else Res(false, "Gagal: ${r.output.trim().take(120)}")
         }
-        access.runRootEdit("( nohup sh '$SCRIPT' guard >/dev/null 2>&1 </dev/null & )", "jalankan penjaga suhu")
+        access.runRootEdit("sh '$SCRIPT' guardd", "jalankan penjaga suhu")
+        active = true
+        daemon.sync()
         if (boot) writeBoot() else removeBoot()
         bootOn = boot
         val st = read()
@@ -118,13 +126,15 @@ class ThermalTuner(private val ctx: Context, private val access: AccessManager) 
         access.runRootEdit("[ -f '$SCRIPT' ] && sh '$SCRIPT' restore; true", "kembalikan thermal ke bawaan", 30_000)
         removeBoot()
         bootOn = false
+        active = false
+        daemon.sync()
         val st = read()
         if (!st.on) Res(true, "Thermal dikembalikan ke bawaan.") else Res(false, "Pemulihan belum selesai. Restart HP untuk memastikan thermal kembali normal.")
     }
 
     private suspend fun writeBoot() {
         val cmd = "cat > $DIR/boot.sh <<'SENZA_THERMAL_EOF'\n#!/system/bin/sh\n" +
-            "( sleep 25; sh '$SCRIPT' disable; sh '$SCRIPT' guard ) >/dev/null 2>&1 </dev/null &\n" +
+            "( sleep 25; sh '$SCRIPT' disable; sh '$SCRIPT' guardd ) >/dev/null 2>&1 </dev/null &\n" +
             "SENZA_THERMAL_EOF\nchmod 700 $DIR/boot.sh"
         access.runRootEdit(cmd, "simpan skrip boot thermal")
     }

@@ -102,7 +102,6 @@ fun ThermalTab(s: ServiceLocator) {
     val cur = st
     GlassCard(strong = true) {
         Heading("Disable Thermal Throttling")
-        Body("Menghentikan mitigasi suhu (thermal-engine, HAL thermal, zona CPU/GPU, dan status thermal sistem) supaya performa tidak diturunkan saat panas. Penjaga suhu memulihkan semuanya otomatis bila batas terlewati.", dim = true)
         NeedRootNote(rootOk)
         if (cur == null) Spinner("Membaca status…")
         else {
@@ -178,7 +177,6 @@ fun HibernationTab(s: ServiceLocator) {
 
     GlassCard(strong = true) {
         Heading("Hibernation")
-        Body("Saat layar mati, semua aplikasi yang berjalan di latar belakang dihentikan, kecuali yang ada di Whitelist. Selama mode aktif, aplikasi di luar Whitelist juga dilarang jalan di latar belakang, jadi notifikasinya tidak akan muncul sampai kamu membukanya lagi. Aplikasi sistem tidak disentuh.", dim = true)
         NeedRootNote(rootOk)
         if (on) StatusPill("AKTIF — ${white.size} aplikasi di Whitelist", g.good)
         Caption("Masukkan ke Whitelist: jam alarm, aplikasi pesan (WhatsApp, Telegram), VPN, pemutar musik, dan aplikasi lain yang notifikasinya tetap kamu butuhkan.", color = g.warn)
@@ -290,7 +288,6 @@ fun BrightnessFixTab(s: ServiceLocator) {
 
     GlassCard(strong = true) {
         Heading("Brightness Fix")
-        Body("Memperbaiki kecerahan adaptif yang tidak jalan di custom ROM padahal sensor cahaya normal. Kecerahan dihitung dari sensor cahaya: naik di tempat terang, turun di tempat gelap, dengan perubahan yang halus.", dim = true)
         if (on) StatusPill("AKTIF", g.good)
         KeyValue("Sensor cahaya", diag.sensorName ?: "tidak ditemukan")
         KeyValue("Cahaya sekarang", lux?.let { "%.0f lux".format(it) } ?: "—")
