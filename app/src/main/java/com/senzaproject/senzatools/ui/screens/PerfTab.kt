@@ -3,7 +3,9 @@ package com.senzaproject.senzatools.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import android.widget.Toast
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.senzaproject.senzatools.di.ServiceLocator
 import com.senzaproject.senzatools.platform.root.PerfTuner
@@ -15,6 +17,8 @@ import kotlinx.coroutines.launch
 fun PerfTab(s: ServiceLocator) {
     val scope = rememberCoroutineScope()
     val perf = s.perf
+    val ctx = LocalContext.current
+    var last by remember { mutableStateOf(perf.lastProfile) }
     val rootOk = s.access.isRootVerified
 
     var cpu by remember { mutableStateOf<List<PerfTuner.CpuPolicy>?>(null) }
@@ -51,6 +55,9 @@ fun PerfTab(s: ServiceLocator) {
             (if (guardOn) "Penjaga frekuensi aktif: nilai ditulis ulang otomatis bila ada yang menurunkannya." else "Penjaga frekuensi mati: nilai bisa berubah lagi oleh sistem.")
         else "$label: nilai ditolak/dikembalikan kernel:\n" + o.failures.joinToString("\n") { "• $it" } +
             "\nKemungkinan dibatasi thermal atau oleh kernel; coba frekuensi lebih rendah atau cek suhu."
+        last = perf.lastProfile
+        // Hasil juga ditampilkan sebagai Toast: kartu pesan ada di atas tab dan tidak terlihat saat layar digulir ke tombol.
+        msg?.let { Toast.makeText(ctx, it.take(220), Toast.LENGTH_LONG).show() }
     }
 
     fun profile(p: PerfTuner.Profile) {
@@ -98,7 +105,7 @@ fun PerfTab(s: ServiceLocator) {
     // ---------------------------------------------------------------- Profil
     GlassCard {
         Heading("Profil")
-        Caption("Terakhir diterapkan: ${perf.lastProfile.ifEmpty { "belum ada" }}")
+        Caption("Terakhir diterapkan: ${last.ifEmpty { "belum ada" }}")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassButton("Game", { profile(PerfTuner.GAME) }, Modifier.weight(1f), primary = true, enabled = rootOk && !busy)
             GlassButton("Seimbang", { profile(PerfTuner.BALANCED) }, Modifier.weight(1f), enabled = rootOk && !busy)

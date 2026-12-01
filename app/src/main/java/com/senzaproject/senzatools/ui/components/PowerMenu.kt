@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -71,8 +72,9 @@ fun PowerButton(s: ServiceLocator, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(40.dp)
+            .shadow(4.dp, CircleShape)
             .clip(CircleShape)
-            .background(g.glassFillStrong)
+            .background(g.bgTop)
             .border(1.dp, g.borderHi, CircleShape)
             .clickable { menu = true },
         contentAlignment = Alignment.Center
