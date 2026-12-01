@@ -107,11 +107,11 @@ fun PerfTab(s: ServiceLocator) {
         Heading("Profil")
         Caption("Terakhir diterapkan: ${last.ifEmpty { "belum ada" }}")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassButton("Game", { profile(PerfTuner.GAME) }, Modifier.weight(1f), primary = true, enabled = rootOk && !busy)
-            GlassButton("Seimbang", { profile(PerfTuner.BALANCED) }, Modifier.weight(1f), enabled = rootOk && !busy)
-            GlassButton("Hemat", { profile(PerfTuner.SAVER) }, Modifier.weight(1f), enabled = rootOk && !busy)
+            GlassButton("Game", { profile(PerfTuner.GAME) }, Modifier.weight(1f), primary = last == PerfTuner.GAME.name, enabled = rootOk && !busy)
+            GlassButton("Seimbang", { profile(PerfTuner.BALANCED) }, Modifier.weight(1f), primary = last == PerfTuner.BALANCED.name, enabled = rootOk && !busy)
+            GlassButton("Hemat", { profile(PerfTuner.SAVER) }, Modifier.weight(1f), primary = last == PerfTuner.SAVER.name, enabled = rootOk && !busy)
         }
-        GlassButton("Maksimal: kunci CPU & GPU di frekuensi tertinggi", { profile(PerfTuner.MAX) }, Modifier.fillMaxWidth(), enabled = rootOk && !busy)
+        GlassButton("Maksimal: kunci CPU & GPU di frekuensi tertinggi", { profile(PerfTuner.MAX) }, Modifier.fillMaxWidth(), primary = last == PerfTuner.MAX.name, enabled = rootOk && !busy)
         Caption("Game: frekuensi minimum dinaikkan, governor performa, GPU dikunci tinggi. Seimbang: rentang penuh, governor standar. Hemat: batas atas CPU sekitar 60% dan GPU sekitar 50%.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Chip("Bypass charger di Mode Game", bypassInGame) { bypassInGame = !bypassInGame }
