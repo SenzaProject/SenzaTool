@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
  * Semua perintah root disusun di sini dari nilai yang divalidasi (bukan teks bebas) dan dicatat di log.
  * Nilai bawaan HP disimpan sekali sebelum perubahan pertama supaya bisa dikembalikan.
  */
-class ZramTuner(ctx: Context, private val access: AccessManager) {
+class ZramTuner(private val ctx: Context, private val access: AccessManager) {
 
     data class Info(
         val present: Boolean,
@@ -31,6 +31,7 @@ class ZramTuner(ctx: Context, private val access: AccessManager) {
     companion object {
         const val MIN_MB = 512L
         const val MAX_MB = 8192L
+        const val MAX_SWAPPINESS = 200
         private const val S = "/sys/block/zram0"
         private const val DIR = "/data/adb/senza_zram"
         private val ALGO = Regex("^[a-z0-9_-]{1,16}\$")
@@ -93,7 +94,7 @@ class ZramTuner(ctx: Context, private val access: AccessManager) {
     // ------------------------------------------------------------------ Terapkan
 
     /** Skrip pengaturan zRAM. [restoreOnFail]: bila gagal di tengah jalan, coba nyalakan swap lagi. */
-    private fun script(sizeMb: Long, algo: String?, sw: Int, restoreOnFail: Boolean): String = buildString {
+    private fun script(sizeMb: Long, algo: String?, sw: Int, restoreOnFail: Boolean, boot: Boolean = false): String = buildString {
         appendLine("Z=/dev/block/zram0; [ -b \"\$Z\" ] || Z=/dev/zram0")
         appendLine("S=$S")
         appendLine("[ -e \"\$S/disksize\" ] || exit 10")
@@ -103,8 +104,13 @@ class ZramTuner(ctx: Context, private val access: AccessManager) {
         if (algo != null) appendLine("echo $algo > \"\$S/comp_algorithm\" || fail 15")
         appendLine("echo ${sizeMb * 1048576L} > \"\$S/disksize\" || fail 12")
         appendLine("mkswap \"\$Z\" >/dev/null 2>&1 || fail 13")
-        appendLine("swapon \"\$Z\" || fail 14")
-        appendLine("echo $sw > /proc/sys/vm/swappiness 2>/dev/null")
+        // Prioritas tinggi supaya zRAM dipakai lebih dulu daripada swap lain.
+        appendLine("swapon -p 32767 \"\$Z\" 2>/dev/null || swapon \"\$Z\" || fail 14")
+        appendLine("sh $DIR/tune.sh")
+        if (boot) {
+            appendLine("if command -v setsid >/dev/null 2>&1; then setsid sh $DIR/tune.sh late >/dev/null 2>&1 < /dev/null &")
+            appendLine("else nohup sh $DIR/tune.sh late >/dev/null 2>&1 < /dev/null & fi")
+        }
         append("exit 0")
     }
 
@@ -118,26 +124,36 @@ class ZramTuner(ctx: Context, private val access: AccessManager) {
         else -> "Perintah gagal (kode $code)."
     }
 
+    /** Tulis skrip penyetel (swappiness proc + cgroup memori, page-cluster, watermark) ke [DIR]. */
+    private suspend fun writeTune(sw: Int): Boolean {
+        val body = ctx.assets.open("senza_zram_tune.sh").bufferedReader().use { it.readText() }.replace("#SW#", sw.toString())
+        val cmd = "mkdir -p $DIR && cat > $DIR/tune.sh <<'SENZA_TUNE_EOF'\n$body\nSENZA_TUNE_EOF\nchmod 700 $DIR/tune.sh"
+        return access.runRootEdit(cmd, "simpan skrip penyetel zRAM").ok
+    }
+
     private suspend fun writeBoot(body: String) {
         val cmd = "mkdir -p $DIR && cat > $DIR/boot.sh <<'SENZA_ZRAM_EOF'\n#!/system/bin/sh\n$body\nSENZA_ZRAM_EOF\nchmod 700 $DIR/boot.sh"
         access.runRootEdit(cmd, "simpan skrip boot zRAM")
     }
 
     private suspend fun run(sizeMb: Long, algo: String?, sw: Int, boot: Boolean): Res {
+        if (!writeTune(sw)) return Res(false, "Gagal menyimpan skrip penyetel zRAM.")
         val r = access.runRootEdit(script(sizeMb, algo, sw, true), "zRAM $sizeMb MB", 120_000)
         if (!r.ok) return Res(false, explain(r.exitCode))
-        if (boot) writeBoot(script(sizeMb, algo, sw, false)) else access.runRootEdit("rm -rf $DIR", "hapus skrip boot zRAM")
+        if (boot) writeBoot(script(sizeMb, algo, sw, false, boot = true)) else access.runRootEdit("rm -rf $DIR", "hapus skrip boot zRAM")
         bootOn = boot
         val after = read()
+        val swOk = after.swappiness == sw || (sw > 100 && after.swappiness == 100)
         return if (after.diskMb == sizeMb && after.swapTotalMb > 0)
-            Res(true, "zRAM aktif: ${after.diskMb} MB" + (after.algo?.let { ", $it" } ?: "") + (if (boot) ". Akan diterapkan otomatis tiap boot." else ". Kembali ke bawaan setelah restart."))
+            Res(true, "zRAM aktif: ${after.diskMb} MB" + (after.algo?.let { ", $it" } ?: "") + ", swappiness ${after.swappiness ?: "?"}" +
+                (if (!swOk) " (kernel membatasi nilai ini)" else "") + (if (boot) ". Akan diterapkan otomatis tiap boot." else ". Kembali ke bawaan setelah restart."))
         else Res(false, "Perintah selesai tapi nilai belum sesuai (zRAM ${after.diskMb} MB, swap ${after.swapTotalMb} MB).")
     }
 
     suspend fun apply(sizeMb: Long, algo: String?, sw: Int, boot: Boolean): Res = withContext(Dispatchers.IO) {
         if (!access.isRootVerified) return@withContext Res(false, "Butuh akses root yang sudah diverifikasi.")
         if (sizeMb !in MIN_MB..MAX_MB) return@withContext Res(false, "Ukuran zRAM harus 512 MB sampai 8 GB.")
-        if (sw !in 0..200) return@withContext Res(false, "Swappiness harus 0 sampai 200.")
+        if (sw !in 0..MAX_SWAPPINESS) return@withContext Res(false, "Swappiness harus 0 sampai 200.")
         val cur = read()
         if (!cur.present) return@withContext Res(false, "zRAM (zram0) tidak ditemukan di kernel ini.")
         if (algo != null && (!ALGO.matches(algo) || algo !in cur.algos)) return@withContext Res(false, "Algoritma tidak didukung kernel ini.")

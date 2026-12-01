@@ -18,7 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val SIZES = listOf("1 GB" to 1024L, "2 GB" to 2048L, "3 GB" to 3072L, "4 GB" to 4096L, "6 GB" to 6144L, "8 GB" to 8192L)
-private val SWAPS = listOf(60, 80, 100)
+private val SWAPS = listOf(60, 100, 130, 160, 200)
 
 @Composable
 fun ZramTab(s: ServiceLocator) {
@@ -30,7 +30,7 @@ fun ZramTab(s: ServiceLocator) {
     var info by remember { mutableStateOf<ZramTuner.Info?>(null) }
     var sizeIdx by remember { mutableStateOf(SIZES.lastIndex) }   // bawaan: 8 GB
     var algoIdx by remember { mutableStateOf(0) }                 // 0 = pakai yang sedang aktif
-    var swIdx by remember { mutableStateOf(SWAPS.lastIndex) }
+    var swIdx by remember { mutableStateOf(SWAPS.indexOf(160)) }
     var boot by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -70,7 +70,7 @@ fun ZramTab(s: ServiceLocator) {
             Caption("Algoritma kompresi")
             ChipRow(listOf("Bawaan") + algos, algoIdx) { algoIdx = it }
         }
-        Caption("Swappiness (makin tinggi makin sering memakai zRAM)")
+        Caption("Swappiness (makin tinggi makin sering memakai zRAM; 160 disarankan, kernel lama maksimal 100)")
         ChipRow(SWAPS.map { it.toString() }, swIdx) { swIdx = it }
         Chip(if (boot) "Terapkan saat boot: AKTIF" else "Terapkan saat boot: NONAKTIF", boot) { boot = !boot }
         if (!rootOk) Caption("Fitur ini butuh akses root. Izinkan di root manager, lalu tekan Minta izin root di Tools → Akses.", color = g.warn)
@@ -78,7 +78,7 @@ fun ZramTab(s: ServiceLocator) {
             Modifier.fillMaxWidth(), primary = true, enabled = rootOk && !busy && inf?.present == true)
         GlassButton("Kembalikan ke bawaan", { confirmReset = true }, Modifier.fillMaxWidth(), enabled = rootOk && !busy)
         msg?.let { Body(it) }
-        Caption("Ukuran zRAM adalah kapasitas virtual. Memori fisik yang terpakai hanya sebagian kecil dari data yang disimpan (kompresi kira-kira 2x sampai 3x). Bila HP bermasalah saat boot, hapus folder /data/adb/senza_zram lewat recovery atau ADB.")
+        Caption("Ukuran zRAM adalah kapasitas virtual. Memori fisik yang terpakai hanya sebagian kecil dari data yang disimpan (kompresi kira-kira 2x sampai 3x). zRAM terisi saat RAM mulai terdesak, jadi pemakaian rendah saat RAM masih lega itu normal. Bila HP bermasalah saat boot, hapus folder /data/adb/senza_zram lewat recovery atau ADB.")
     }
 
     if (confirm) ConfirmDialog(
