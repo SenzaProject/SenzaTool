@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -30,90 +32,40 @@ fun copyText(ctx: Context, label: String, text: String) {
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
-private val TABS = listOf("Daya", "Ekspor", "Pintasan", "Game", "DPI", "RAM", "zRAM", "DNS", "Logcat", "SELinux", "Sinyal", "Charger", "Kernel", "Fake Device", "Rotasi", "Thermal", "Hibernation", "Brightness Fix")
-
-/** Alat bantu praktis untuk pengembang ROM, tanpa internet. */
+/** Alat bantu praktis untuk pengembang ROM, tanpa internet. Menu daya ada di tombol kanan atas (PowerButton). */
 @Composable
 fun UtilitiesScreen(s: ServiceLocator) {
-    var tab by rememberSaveable { mutableStateOf(0) }
-    ScreenScaffold("Toolkit", "Daya, game, DPI, RAM, zRAM, DNS, logcat, SELinux, sinyal, charger, fake device, rotasi, thermal, hibernation, dan brightness fix") {
-        ChipRow(TABS, tab) { tab = it }
-        when (tab) {
-            0 -> PowerTab(s)
-            1 -> ExportTab(s)
-            2 -> ShortcutsTab()
-            3 -> GameFocusTab(s)
-            4 -> DpiTab(s)
-            5 -> RamTab(s)
-            6 -> ZramTab(s)
-            7 -> DnsTab(s)
-            8 -> LogcatTab(s)
-            9 -> SelinuxControlTab(s)
-            10 -> SignalTab(s)
-            11 -> ChargerTab(s)
-            12 -> KernelTab(s)
-            13 -> FakeDeviceTab(s)
-            14 -> RotationTab(s)
-            15 -> ThermalTab(s)
-            16 -> HibernationTab(s)
-            else -> BrightnessFixTab(s)
-        }
-    }
-}
-
-// ----------------------------------------------------------------------------- Daya
-
-private data class PowerAction(val label: String, val cmd: String, val note: String)
-
-private val POWER_ACTIONS = listOf(
-    PowerAction("Reboot", RootPower.command(), "Restart normal. Mencoba beberapa metode berurutan (svc, reboot, sys.powerctl, SysRq) sampai perangkat benar-benar restart."),
-    PowerAction("Reboot ke Recovery", RootPower.command("recovery"), "Masuk mode recovery."),
-    PowerAction("Reboot ke Bootloader", RootPower.command("bootloader"), "Masuk mode bootloader/fastboot."),
-    PowerAction("Reboot ke Fastbootd", RootPower.command("fastboot"), "Fastbootd (userspace), butuh dynamic partitions."),
-    PowerAction("Restart UI (soft reboot)", "setprop ctl.restart zygote", "Restart framework tanpa boot ulang penuh. Aplikasi akan tertutup."),
-    PowerAction("Matikan", "svc power shutdown || reboot -p", "Mematikan perangkat.")
-)
-
-@Composable
-private fun PowerTab(s: ServiceLocator) {
-    val scope = rememberCoroutineScope()
-    val rootOk = s.access.isRootVerified
-    var pending by remember { mutableStateOf<PowerAction?>(null) }
-    var msg by remember { mutableStateOf<String?>(null) }
-
-    pending?.let { a ->
-        ConfirmDialog(
-            title = "${a.label}?",
-            message = "${a.note}\n\nSimpan pekerjaan di aplikasi lain dulu. Aksi dijalankan sebagai root dan dicatat di Log.",
-            confirmText = "Jalankan",
-            danger = true,
-            onConfirm = {
-                pending = null
-                scope.launch {
-                    val r = s.access.runRootEdit(a.cmd, a.label)
-                    if (!r.ok) msg = "Gagal: ${r.output.take(120)}"
-                }
-            },
-            onDismiss = { pending = null }
-        )
-    }
-    GlassCard(strong = true) {
-        Heading("Menu daya")
-        Body("Reboot cepat ke mode apa pun tanpa kombinasi tombol. Semua aksi meminta konfirmasi.", dim = true)
-        if (!rootOk) Caption("Butuh root. Izinkan di root manager, lalu tekan Minta izin root di Tools → Akses.")
-    }
-    POWER_ACTIONS.forEach { a ->
-        GlassCard(padding = 12.dp) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Body(a.label)
-                    Caption(a.note)
-                }
-                GlassButton("Jalankan", { pending = a }, danger = true, enabled = rootOk)
-            }
-        }
-    }
-    msg?.let { ErrorCard(it) }
+    FeatureHub("Toolkit", "Alat sistem, dikelompokkan menurut fungsi", listOf(
+        FeatureGroup("Performa & Game", listOf(
+            Feature("Game", Icons.Rounded.SportsEsports) { GameFocusTab(s) },
+            Feature("Kernel", Icons.Rounded.DeveloperBoard) { KernelTab(s) },
+            Feature("Thermal", Icons.Rounded.Thermostat) { ThermalTab(s) },
+            Feature("Fake Device", Icons.Rounded.Smartphone) { FakeDeviceTab(s) }
+        )),
+        FeatureGroup("Memori", listOf(
+            Feature("RAM", Icons.Rounded.Memory) { RamTab(s) },
+            Feature("zRAM", Icons.Rounded.Layers) { ZramTab(s) }
+        )),
+        FeatureGroup("Layar", listOf(
+            Feature("DPI", Icons.Rounded.AspectRatio) { DpiTab(s) },
+            Feature("Rotasi", Icons.Rounded.ScreenRotation) { RotationTab(s) },
+            Feature("Brightness Fix", Icons.Rounded.BrightnessMedium) { BrightnessFixTab(s) }
+        )),
+        FeatureGroup("Baterai & Daya", listOf(
+            Feature("Charger", Icons.Rounded.BatteryChargingFull) { ChargerTab(s) },
+            Feature("Hibernation", Icons.Rounded.Bedtime) { HibernationTab(s) }
+        )),
+        FeatureGroup("Jaringan", listOf(
+            Feature("DNS", Icons.Rounded.Dns) { DnsTab(s) },
+            Feature("Sinyal", Icons.Rounded.SignalCellularAlt) { SignalTab(s) }
+        )),
+        FeatureGroup("Sistem & Log", listOf(
+            Feature("Logcat", Icons.Rounded.BugReport) { LogcatTab(s) },
+            Feature("SELinux", Icons.Rounded.Security) { SelinuxControlTab(s) },
+            Feature("Ekspor", Icons.Rounded.Share) { ExportTab(s) },
+            Feature("Pintasan", Icons.Rounded.Bolt) { ShortcutsTab() }
+        ))
+    ))
 }
 
 // ----------------------------------------------------------------------------- Ekspor

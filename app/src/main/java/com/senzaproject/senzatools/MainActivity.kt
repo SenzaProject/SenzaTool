@@ -15,7 +15,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.senzaproject.senzatools.ui.components.PowerButton
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.activity.compose.BackHandler
 import com.senzaproject.senzatools.di.LocalServices
@@ -78,5 +83,7 @@ private fun SenzaRoot(s: ServiceLocator) {
             }
             if (dest != Dest.SETTINGS) BottomNavBar(dest, { current = it.name })
         }
+        // Menu daya: selalu tampil di kanan atas, di semua layar.
+        PowerButton(s, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp))
     }
 }

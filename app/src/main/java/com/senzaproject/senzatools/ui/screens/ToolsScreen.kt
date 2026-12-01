@@ -4,6 +4,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -31,23 +33,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val TABS = listOf("Akses", "Shell & ADB", "Monitor", "Performa", "Flash Tool", "Flash ROM", "Log")
-
 @Composable
 fun ToolsScreen(s: ServiceLocator) {
-    var tab by rememberSaveable { mutableStateOf(0) }
-    ScreenScaffold("Tools", "Akses, shell, monitor, performa") {
-        ChipRow(TABS, tab) { tab = it }
-        when (tab) {
-            0 -> AccessTab(s)
-            1 -> ShellTab(s)
-            2 -> MonitorTab(s)
-            3 -> PerfTab(s)
-            4 -> FlashToolTab(s)
-            5 -> RomFlashTab(s)
-            else -> LogTab(s)
-        }
-    }
+    FeatureHub("Tools", "Akses, pemantauan, dan flashing", listOf(
+        FeatureGroup("Akses & Shell", listOf(
+            Feature("Akses", Icons.Rounded.VpnKey) { AccessTab(s) },
+            Feature("Shell & ADB", Icons.Rounded.Terminal) { ShellTab(s) }
+        )),
+        FeatureGroup("Pemantauan", listOf(
+            Feature("Monitor", Icons.Rounded.ShowChart) { MonitorTab(s) },
+            Feature("Performa", Icons.Rounded.Speed) { PerfTab(s) },
+            Feature("Log", Icons.Rounded.Description) { LogTab(s) }
+        )),
+        FeatureGroup("Flashing", listOf(
+            Feature("Flash Tool", Icons.Rounded.FlashOn) { FlashToolTab(s) },
+            Feature("Flash ROM", Icons.Rounded.SystemUpdate) { RomFlashTab(s) }
+        ))
+    ))
 }
 
 // ============================================================================ Akses
@@ -70,16 +72,16 @@ private fun AccessTab(s: ServiceLocator) {
 
     ExpandableCard("Lingkungan root", true) {
         st.root.details.forEach { Body("• $it") }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassButton(if (busy) "Menunggu izin root…" else "Minta izin root", {
                 scope.launch {
                     val r = s.access.verifyRoot()
                     msg = if (s.access.isRootVerified) "Akses root aktif (uid=0)." else "Root tidak tersedia atau ditolak. ${r.output.take(120)}"
                 }
-            }, primary = true, enabled = !busy && !st.root.verified)
-            if (st.root.verified) GlassButton("Akhiri sesi root", { s.access.revokeRootSession() }, danger = true)
-            GlassButton("Deteksi ulang", { s.access.refresh() })
+            }, Modifier.weight(1f), primary = true, enabled = !busy && !st.root.verified)
+            if (st.root.verified) GlassButton("Akhiri sesi root", { s.access.revokeRootSession() }, Modifier.weight(1f), danger = true)
         }
+        GlassButton("Deteksi ulang", { s.access.refresh() }, Modifier.fillMaxWidth())
         if (st.root.verified) Caption("Root aktif. Izin cukup diberikan sekali di root manager; selama tidak dicabut di sana, semua fitur tetap berjalan.")
         else Caption("Root diminta otomatis sekali saat apk dibuka. Kalau tadi ditolak atau terlewat, tekan Minta izin root.")
         msg?.let { Caption(it) }

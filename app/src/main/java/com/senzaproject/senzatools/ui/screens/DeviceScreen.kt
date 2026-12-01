@@ -22,6 +22,7 @@ import com.senzaproject.senzatools.domain.model.InfoSection
 import com.senzaproject.senzatools.ui.components.Body
 import com.senzaproject.senzatools.ui.components.Caption
 import com.senzaproject.senzatools.ui.components.Chip
+import androidx.compose.material.icons.rounded.*
 import com.senzaproject.senzatools.ui.components.ChipRow
 import com.senzaproject.senzatools.ui.components.ExpandableCard
 import com.senzaproject.senzatools.ui.components.GlassButton
@@ -73,7 +74,7 @@ fun DeviceScreen(s: ServiceLocator) {
     }
 
     ScreenScaffold("Device", "Informasi perangkat dari API Android standar (Normal Access)") {
-        ChipRow(TABS, tab) { tab = it }
+        com.senzaproject.senzatools.ui.components.IconChipRow(TABS.zip(TAB_ICONS), tab) { tab = it }
         if (tab == 4) BatteryHealthCard(s)
         if (tab == 5) RefreshRateCard(s)
         val list = sections
@@ -275,3 +276,13 @@ private fun NetworkDiagnostics(s: ServiceLocator) {
         rows?.forEach { KeyValue(it.label, it.value) }
     }
 }
+
+private val TAB_ICONS: List<androidx.compose.ui.graphics.vector.ImageVector> = listOf(
+    androidx.compose.material.icons.Icons.Rounded.Smartphone,
+    androidx.compose.material.icons.Icons.Rounded.DeveloperBoard,
+    androidx.compose.material.icons.Icons.Rounded.ViewInAr,
+    androidx.compose.material.icons.Icons.Rounded.Memory,
+    androidx.compose.material.icons.Icons.Rounded.BatteryFull,
+    androidx.compose.material.icons.Icons.Rounded.AspectRatio,
+    androidx.compose.material.icons.Icons.Rounded.Wifi
+)

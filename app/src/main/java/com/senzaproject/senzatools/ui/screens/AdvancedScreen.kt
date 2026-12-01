@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
@@ -51,23 +53,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private val ADV_TABS = listOf("Sampling Rate", "Idle RAM", "DRAM", "Grafis UE", "Color Grading", "Game Fokus")
-
 /** Menu Advanced (setelah Tools): sampling rate sentuh, RAM idle, DRAM, grafis Unreal Engine, color grading, game fokus. */
 @Composable
 fun AdvancedScreen(s: ServiceLocator) {
-    var tab by rememberSaveable { mutableStateOf(0) }
-    ScreenScaffold("Advanced", "Sampling rate, RAM, DRAM, grafis, warna, fokus game") {
-        ChipRow(ADV_TABS, tab) { tab = it }
-        when (tab) {
-            0 -> SamplingTab()
-            1 -> IdleRamTab(s)
-            2 -> DramTab(s)
-            3 -> UnrealTab(s)
-            4 -> ColorTab(s)
-            else -> FocusTab(s)
-        }
-    }
+    FeatureHub("Advanced", "Fitur lanjutan, dikelompokkan menurut fungsi", listOf(
+        FeatureGroup("Sentuhan", listOf(
+            Feature("Sampling Rate", Icons.Rounded.TouchApp) { SamplingTab() }
+        )),
+        FeatureGroup("Memori", listOf(
+            Feature("Idle RAM", Icons.Rounded.CleaningServices) { IdleRamTab(s) },
+            Feature("DRAM", Icons.Rounded.Memory) { DramTab(s) }
+        )),
+        FeatureGroup("Grafis & Warna", listOf(
+            Feature("Grafis UE", Icons.Rounded.ViewInAr) { UnrealTab(s) },
+            Feature("Color Grading", Icons.Rounded.Palette) { ColorTab(s) }
+        )),
+        FeatureGroup("Game", listOf(
+            Feature("Game Fokus", Icons.Rounded.CenterFocusStrong) { FocusTab(s) }
+        ))
+    ))
 }
 
 @Composable

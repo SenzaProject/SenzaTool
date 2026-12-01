@@ -22,6 +22,7 @@ import com.senzaproject.senzatools.di.ServiceLocator
 import com.senzaproject.senzatools.domain.model.Severity
 import com.senzaproject.senzatools.platform.root.SafeAction
 import com.senzaproject.senzatools.ui.AnalyzerViewModel
+import androidx.compose.material.icons.rounded.*
 import com.senzaproject.senzatools.ui.components.*
 import com.senzaproject.senzatools.ui.theme.LocalGlass
 import com.senzaproject.senzatools.utils.Sys
@@ -48,7 +49,7 @@ private fun rememberTreePicker(onPick: (Uri) -> Unit): () -> Unit {
 fun AnalyzerScreen(s: ServiceLocator, vm: AnalyzerViewModel) {
     var tab by rememberSaveable { mutableStateOf(0) }
     ScreenScaffold("Analyzer", "Analisis file yang kamu pilih. Tidak ada file yang diunggah ke mana pun.") {
-        ChipRow(TABS, tab) { tab = it }
+        IconChipRow(TABS.zip(TAB_ICONS), tab) { tab = it }
         when (tab) {
             0 -> PropTab(vm)
             1 -> CompareTab(vm)
@@ -622,3 +623,15 @@ private fun PartitionTab(s: ServiceLocator) {
         byName?.let { Mono(it.take(6000), size = 10) }
     }
 }
+
+private val TAB_ICONS: List<androidx.compose.ui.graphics.vector.ImageVector> = listOf(
+    androidx.compose.material.icons.Icons.Rounded.Description,
+    androidx.compose.material.icons.Icons.Rounded.Compare,
+    androidx.compose.material.icons.Icons.Rounded.Android,
+    androidx.compose.material.icons.Icons.Rounded.Storage,
+    androidx.compose.material.icons.Icons.Rounded.CheckCircle,
+    androidx.compose.material.icons.Icons.Rounded.Terminal,
+    androidx.compose.material.icons.Icons.Rounded.Code,
+    androidx.compose.material.icons.Icons.Rounded.Security,
+    androidx.compose.material.icons.Icons.Rounded.PieChart
+)
