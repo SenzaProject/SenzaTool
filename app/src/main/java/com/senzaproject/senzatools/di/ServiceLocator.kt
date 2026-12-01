@@ -41,6 +41,11 @@ class ServiceLocator(val app: Application) {
     val uiPrefs by lazy { UiPrefs(app) }
     val flashTool by lazy { com.senzaproject.senzatools.platform.flashtool.FlashToolEngine(app, operationLog) }
     val romFlash by lazy { com.senzaproject.senzatools.platform.romflash.RomFlashEngine(app, access) }
+    val dram by lazy { com.senzaproject.senzatools.advanced.DramTuner(app, access) }
+    val idleRam by lazy { com.senzaproject.senzatools.advanced.IdleRam(app, access) }
+    val unreal by lazy { com.senzaproject.senzatools.advanced.UnrealGfx(app, access) }
+    val colorGrade by lazy { com.senzaproject.senzatools.advanced.ColorGrading(app, access) }
+    val gameFocus by lazy { com.senzaproject.senzatools.advanced.GameFocus(booster, access) }
     val session = SessionContext()
 }
 

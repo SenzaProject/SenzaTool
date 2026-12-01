@@ -30,9 +30,11 @@ class BootReceiver : BroadcastReceiver() {
                             "[ -f /data/adb/senza_kernel/boot.sh ] && sh /data/adb/senza_kernel/boot.sh; " +
                             "[ -f /data/adb/senza_zram/boot.sh ] && sh /data/adb/senza_zram/boot.sh; " +
                             "[ -f /data/adb/senza_toolkit/rotation.sh ] && sh /data/adb/senza_toolkit/rotation.sh; " +
-                            "[ -f /data/adb/senza_thermal/boot.sh ] && sh /data/adb/senza_thermal/boot.sh; true"
+                            "[ -f /data/adb/senza_thermal/boot.sh ] && sh /data/adb/senza_thermal/boot.sh; " +
+                            "[ -f /data/adb/senza_dram/boot.sh ] && sh /data/adb/senza_dram/boot.sh; " +
+                            "[ -f /data/adb/senza_color/boot.sh ] && sh /data/adb/senza_color/boot.sh; true"
                     ),
-                    20_000
+                    40_000
                 )
             } catch (_: Throwable) {
             } finally {

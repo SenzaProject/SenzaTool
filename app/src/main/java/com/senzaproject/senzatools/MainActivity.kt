@@ -25,6 +25,7 @@ import com.senzaproject.senzatools.ui.AnalyzerViewModel
 import com.senzaproject.senzatools.ui.VmFactory
 import com.senzaproject.senzatools.ui.components.BottomNavBar
 import com.senzaproject.senzatools.ui.components.GlassBackground
+import com.senzaproject.senzatools.ui.screens.AdvancedScreen
 import com.senzaproject.senzatools.ui.screens.AnalyzerScreen
 import com.senzaproject.senzatools.ui.screens.DeviceScreen
 import com.senzaproject.senzatools.ui.screens.HomeScreen
@@ -70,6 +71,7 @@ private fun SenzaRoot(s: ServiceLocator) {
                     Dest.DEVICE -> DeviceScreen(s)
                     Dest.ANALYZER -> AnalyzerScreen(s, analyzerVm)
                     Dest.TOOLS -> ToolsScreen(s)
+                    Dest.ADVANCED -> AdvancedScreen(s)
                     Dest.TOOLKIT -> UtilitiesScreen(s)
                     Dest.SETTINGS -> SettingsScreen(s) { current = Dest.HOME.name }
                 }
