@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.senzaproject.senzatools.license.ActivateResult
 import com.senzaproject.senzatools.license.License
 import com.senzaproject.senzatools.ui.components.*
 import com.senzaproject.senzatools.ui.theme.LocalGlass
@@ -37,13 +38,18 @@ fun ActivationScreen() {
                         Modifier.weight(1f), primary = true
                     )
                 }
-                Caption("Kirim ID ini ke SenzaProject. Kunci lisensi hanya berlaku untuk perangkat ini.")
+                Caption("Kirim ID ini ke SenzaProject. Kunci lisensi hanya berlaku untuk perangkat ini dan untuk masa langganan yang kamu beli (1, 6, atau 12 bulan).")
             }
             GlassCard {
                 Heading("Kunci lisensi")
                 GlassTextField(key, { key = it; msg = null }, "Tempel kunci di sini", singleLine = false, mono = true, minLines = 3)
                 GlassButton("Aktifkan", {
-                    msg = if (License.activate(key)) "Lisensi valid. Pro aktif." else "Kunci tidak valid untuk perangkat ini. Periksa apakah kunci tersalin utuh."
+                    msg = when (License.activate(key)) {
+                        ActivateResult.OK -> "Lisensi valid. Pro aktif."
+                        ActivateResult.EXPIRED -> "Kunci ini sudah kedaluwarsa. Minta kunci baru ke SenzaProject."
+                        ActivateResult.NOT_NEWER -> "Kunci ini tidak memperpanjang masa aktif."
+                        ActivateResult.INVALID -> "Kunci tidak valid untuk perangkat ini. Periksa apakah kunci tersalin utuh."
+                    }
                 }, Modifier.fillMaxWidth(), primary = true, enabled = key.isNotBlank())
                 msg?.let { Body(it) }
                 if (!License.keyConfigured) Caption("Build ini belum memiliki kunci publik yang valid (khusus pengembang: isi app/license_public_key.txt).", color = g.warn)

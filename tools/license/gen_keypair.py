@@ -16,6 +16,7 @@ ap.add_argument("--private", default=os.path.expanduser("~/.senza-license/privat
 ap.add_argument("--public-out", default="app/license_public_key.txt")
 ap.add_argument("--force", action="store_true", help="timpa kunci yang sudah ada (kunci lama jadi tidak berlaku!)")
 a = ap.parse_args()
+a.private = os.path.abspath(os.path.expanduser(a.private))
 
 if os.path.exists(a.private) and not a.force:
     sys.exit(f"Sudah ada: {a.private}\nJangan dibuat ulang kecuali kamu paham akibatnya (semua lisensi lama tidak valid). Pakai --force bila memang perlu.")

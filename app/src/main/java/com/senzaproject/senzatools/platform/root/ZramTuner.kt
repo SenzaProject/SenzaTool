@@ -168,6 +168,14 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
         run(sizeMb, algo, sw, boot)
     }
 
+    /** Hanya hapus penerapan otomatis saat boot (zRAM yang sedang berjalan tidak diubah). */
+    suspend fun removeBoot() = withContext(Dispatchers.IO) {
+        if (access.isRootVerified) {
+            access.runRootEdit("rm -rf $DIR", "hapus skrip boot zRAM")
+            bootOn = false
+        }
+    }
+
     /** Hapus penerapan otomatis saat boot dan kembalikan ke nilai bawaan HP (bila sempat tercatat). */
     suspend fun restoreDefault(): Res = withContext(Dispatchers.IO) {
         if (!access.isRootVerified) return@withContext Res(false, "Butuh akses root yang sudah diverifikasi.")

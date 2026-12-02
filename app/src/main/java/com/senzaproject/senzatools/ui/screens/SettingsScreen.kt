@@ -52,13 +52,15 @@ fun SettingsScreen(s: ServiceLocator, onBack: () -> Unit = {}) {
 
         GlassCard {
             Heading("Privasi & data")
-            Caption("Semua analisis berjalan di perangkat. Tidak ada telemetri, iklan, atau akun. Jaringan keluar hanya untuk tes jaringan yang kamu jalankan.")
+            Caption("Semua analisis berjalan di perangkat. Tidak ada telemetri, iklan, atau akun. Jaringan keluar hanya untuk tes jaringan yang kamu jalankan${if (BuildConfig.IS_PRO) " dan satu permintaan HTTPS untuk membaca jam server (pengecekan masa langganan)" else ""}.")
             KeyValue("Cache analisis", cacheSize.formatBytes())
             GlassButton("Bersihkan cache", {
                 Saf.clearCache(ctx)
                 cacheSize = 0L
             })
         }
+
+        if (BuildConfig.IS_PRO) LicenseCard()
 
         GlassCard {
             Heading("Tentang")

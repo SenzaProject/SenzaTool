@@ -30,7 +30,10 @@ import com.senzaproject.senzatools.ui.AnalyzerViewModel
 import com.senzaproject.senzatools.ui.VmFactory
 import com.senzaproject.senzatools.ui.components.BottomNavBar
 import com.senzaproject.senzatools.ui.components.GlassBackground
+import androidx.compose.runtime.LaunchedEffect
 import com.senzaproject.senzatools.license.License
+import com.senzaproject.senzatools.license.ProRevoker
+import kotlinx.coroutines.delay
 import com.senzaproject.senzatools.ui.screens.ActivationScreen
 import com.senzaproject.senzatools.ui.screens.AdvancedScreen
 import com.senzaproject.senzatools.ui.screens.AnalyzerScreen
@@ -51,9 +54,18 @@ class MainActivity : ComponentActivity() {
         // Bila "Terapkan saat boot" kernel aktif: tandai boot ini stabil setelah root terverifikasi dan uptime cukup.
         services.kernel.confirmStableLater()
         setContent {
+            // Pantau masa lisensi: hitung ulang tiap menit, baca jam server bila online, cabut fitur Pro saat habis.
+            LaunchedEffect(Unit) {
+                while (true) {
+                    License.refresh()
+                    License.syncNetworkTime()
+                    if (License.isProBuild && License.expired) ProRevoker.revoke(services)
+                    delay(60_000L)
+                }
+            }
             CompositionLocalProvider(LocalServices provides services) {
                 SenzaTheme(services.uiPrefs.themeMode) {
-                    if (License.isProBuild && !License.unlocked) ActivationScreen() else SenzaRoot(services)
+                    if (License.isProBuild && License.expiryDay == null) ActivationScreen() else SenzaRoot(services)
                 }
             }
         }
