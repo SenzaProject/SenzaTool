@@ -22,21 +22,21 @@ jobs:
       - name: Unit tests (aturan keamanan Kernel Manager)
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon testDebugUnitTest
+          ./gradlew --no-daemon testRegularDebugUnitTest
 
-      - name: Build debug + release APK
+      - name: Build debug + release APK (edisi reguler)
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug assembleRelease
+          ./gradlew --no-daemon assembleRegularDebug assembleRegularRelease
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: SenzaTools-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/regular/debug/*.apk
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
           name: SenzaTools-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/regular/release/*.apk

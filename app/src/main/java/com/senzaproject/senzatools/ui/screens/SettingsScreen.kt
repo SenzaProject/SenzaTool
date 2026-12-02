@@ -64,6 +64,8 @@ fun SettingsScreen(s: ServiceLocator, onBack: () -> Unit = {}) {
             Heading("Tentang")
             KeyValue("Versi", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             KeyValue("Build CI", if (BuildConfig.BUILD_NUMBER > 0) "#${BuildConfig.BUILD_NUMBER}" else "Build lokal")
+            KeyValue("Edisi", if (BuildConfig.IS_PRO) "Pro" else "Reguler")
+            if (BuildConfig.IS_PRO) KeyValue("ID perangkat", com.senzaproject.senzatools.license.License.deviceIdPretty())
             KeyValue("Pengembang", "SenzaProject")
             KeyValue("Perangkat", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
         }

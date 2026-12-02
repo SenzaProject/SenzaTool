@@ -8,6 +8,10 @@ plugins {
 // dan aplikasi membandingkannya dengan run sukses terbaru untuk meminta pembaruan. 0 = build lokal.
 val ciRunNumber: Int = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
 
+// Kunci publik lisensi Pro (baris pertama yang bukan komentar). Kunci privat TIDAK pernah masuk repo.
+val licensePublicKey: String = file("license_public_key.txt").takeIf { it.exists() }
+    ?.readLines()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: ""
+
 android {
     namespace = "com.senzaproject.senzatools"
     compileSdk = 35
@@ -20,6 +24,22 @@ android {
         versionName = "1.2.2"
 
         buildConfigField("int", "BUILD_NUMBER", "$ciRunNumber")
+        buildConfigField("String", "LICENSE_PUBLIC_KEY", "\"$licensePublicKey\"")
+        buildConfigField("String", "WHATSAPP_NUMBER", "\"6285177371872\"")
+    }
+
+    // Dua edisi dari satu kode: regular (fitur Pro dikunci, applicationId lama tetap sama) dan pro (butuh kunci lisensi).
+    flavorDimensions += "edition"
+    productFlavors {
+        create("regular") {
+            dimension = "edition"
+            buildConfigField("boolean", "IS_PRO", "false")
+        }
+        create("pro") {
+            dimension = "edition"
+            applicationIdSuffix = ".pro"
+            buildConfigField("boolean", "IS_PRO", "true")
+        }
     }
 
     // Tanda tangan tetap. Runner GitHub membuat debug key baru di tiap build, sehingga APK dari run berbeda

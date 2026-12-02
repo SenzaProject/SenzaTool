@@ -30,6 +30,8 @@ import com.senzaproject.senzatools.ui.AnalyzerViewModel
 import com.senzaproject.senzatools.ui.VmFactory
 import com.senzaproject.senzatools.ui.components.BottomNavBar
 import com.senzaproject.senzatools.ui.components.GlassBackground
+import com.senzaproject.senzatools.license.License
+import com.senzaproject.senzatools.ui.screens.ActivationScreen
 import com.senzaproject.senzatools.ui.screens.AdvancedScreen
 import com.senzaproject.senzatools.ui.screens.AnalyzerScreen
 import com.senzaproject.senzatools.ui.screens.DeviceScreen
@@ -51,7 +53,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalServices provides services) {
                 SenzaTheme(services.uiPrefs.themeMode) {
-                    SenzaRoot(services)
+                    if (License.isProBuild && !License.unlocked) ActivationScreen() else SenzaRoot(services)
                 }
             }
         }

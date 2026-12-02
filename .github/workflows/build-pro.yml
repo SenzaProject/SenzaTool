@@ -1,0 +1,31 @@
+name: Build Pro APK (hanya repo privat)
+
+# Edisi Pro jangan dibangun di repo publik: artefak CI bisa diunduh orang lain.
+# Job ini hanya jalan bila repositori berstatus privat dan dipicu manual.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    if: ${{ github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Pro release APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleProRelease
+
+      - name: Upload Pro APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SenzaTools-Pro-release-apk
+          path: app/build/outputs/apk/pro/release/*.apk

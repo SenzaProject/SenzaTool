@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,10 +34,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.senzaproject.senzatools.i18n.tr
+import com.senzaproject.senzatools.license.License
 import com.senzaproject.senzatools.ui.theme.LocalGlass
 
 /** Satu fitur di menu: judul, ikon, dan isinya. */
-class Feature(val title: String, val icon: ImageVector, val content: @Composable () -> Unit)
+class Feature(val title: String, val icon: ImageVector, val pro: Boolean = false, val content: @Composable () -> Unit)
 
 /** Kumpulan fitur yang fungsinya berdekatan. */
 class FeatureGroup(val title: String, val items: List<Feature>)
@@ -71,7 +73,7 @@ fun FeatureHub(title: String, subtitle: String?, groups: List<FeatureGroup>) {
         val feature = cur.second
         ScreenScaffold(feature.title, cur.first) {
             BackRow(title) { sel = -1 }
-            feature.content()
+            if (feature.pro && !License.unlocked) ProLockedCard(feature.title) else feature.content()
         }
     }
 }
@@ -102,6 +104,7 @@ private fun FeatureTile(f: Feature, modifier: Modifier, onClick: () -> Unit) {
     ) {
         IconBadge(f.icon)
         Text(tr(f.title), Modifier.weight(1f), color = g.text, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+        if (f.pro && !License.unlocked) Icon(Icons.Rounded.Lock, null, tint = g.textDim, modifier = Modifier.size(14.dp))
     }
 }
 

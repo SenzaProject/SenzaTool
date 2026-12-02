@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.senzaproject.senzatools.di.ServiceLocator
+import com.senzaproject.senzatools.license.License
 import com.senzaproject.senzatools.platform.root.ZramTuner
 import com.senzaproject.senzatools.ui.components.*
 import com.senzaproject.senzatools.ui.theme.LocalGlass
@@ -31,7 +32,8 @@ fun ZramTab(s: ServiceLocator) {
     var sizeIdx by remember { mutableStateOf(SIZES.lastIndex) }   // bawaan: 8 GB
     var algoIdx by remember { mutableStateOf(0) }                 // 0 = pakai yang sedang aktif
     var swIdx by remember { mutableStateOf(SWAPS.indexOf(160)) }
-    var boot by remember { mutableStateOf(true) }
+    var boot by remember { mutableStateOf(License.unlocked) }
+    var showPro by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
@@ -72,7 +74,9 @@ fun ZramTab(s: ServiceLocator) {
         }
         Caption("Swappiness (makin tinggi makin sering memakai zRAM; 160 disarankan, kernel lama maksimal 100)")
         ChipRow(SWAPS.map { it.toString() }, swIdx) { swIdx = it }
-        Chip(if (boot) "Terapkan saat boot: AKTIF" else "Terapkan saat boot: NONAKTIF", boot) { boot = !boot }
+        if (License.unlocked) Chip(if (boot) "Terapkan saat boot: AKTIF" else "Terapkan saat boot: NONAKTIF", boot) { boot = !boot }
+        else Chip("Terapkan saat boot: khusus Pro", false) { showPro = !showPro }
+        if (showPro && !License.unlocked) ProLockedCard("Terapkan zRAM saat boot")
         if (!rootOk) Caption("Fitur ini butuh akses root. Izinkan di root manager, lalu tekan Minta izin root di Tools → Akses.", color = g.warn)
         GlassButton(if (busy) "Menerapkan…" else "Terapkan zRAM ${SIZES[sizeIdx].first}", { confirm = true },
             Modifier.fillMaxWidth(), primary = true, enabled = rootOk && !busy && inf?.present == true)
@@ -91,7 +95,7 @@ fun ZramTab(s: ServiceLocator) {
             confirm = false
             scope.launch {
                 busy = true; msg = null
-                msg = z.apply(sizeMb, chosenAlgo, SWAPS[swIdx], boot).message
+                msg = z.apply(sizeMb, chosenAlgo, SWAPS[swIdx], boot && License.unlocked).message
                 info = z.read()
                 busy = false
             }

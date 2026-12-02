@@ -66,10 +66,10 @@ fun AdvancedScreen(s: ServiceLocator) {
         )),
         FeatureGroup("Grafis & Warna", listOf(
             Feature("Grafis UE", Icons.Rounded.ViewInAr) { UnrealTab(s) },
-            Feature("Color Grading", Icons.Rounded.Palette) { ColorTab(s) }
+            Feature("Color Grading", Icons.Rounded.Palette, pro = true) { ColorTab(s) }
         )),
         FeatureGroup("Game", listOf(
-            Feature("Game Fokus", Icons.Rounded.CenterFocusStrong) { FocusTab(s) }
+            Feature("Game Fokus", Icons.Rounded.CenterFocusStrong, pro = true) { FocusTab(s) }
         ))
     ))
 }

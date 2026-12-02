@@ -12,6 +12,7 @@ class SenzaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Lang.init(this)
+        com.senzaproject.senzatools.license.License.init(this)
         services = ServiceLocator(this)
         // Daftarkan listener Shizuku sedini mungkin — ini yang membuat SenzaTools akhirnya
         // muncul di daftar aplikasi Shizuku Manager (sebelumnya cuma deteksi "terpasang", tidak
