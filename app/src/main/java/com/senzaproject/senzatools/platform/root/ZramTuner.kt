@@ -34,6 +34,8 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
         const val MAX_SWAPPINESS = 200
         private const val S = "/sys/block/zram0"
         private const val DIR = "/data/adb/senza_zram"
+        /** Hentikan penjaga zRAM yang masih berjalan (bila ada). */
+        private const val KILL_LOOP = "o=\$(cat $DIR/loop.pid 2>/dev/null); [ -n \"\$o\" ] && grep -q tune.sh \"/proc/\$o/cmdline\" 2>/dev/null && kill \"\$o\" 2>/dev/null; "
         private val ALGO = Regex("^[a-z0-9_-]{1,16}\$")
     }
 
@@ -94,7 +96,8 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
     // ------------------------------------------------------------------ Terapkan
 
     /** Skrip pengaturan zRAM. [restoreOnFail]: bila gagal di tengah jalan, coba nyalakan swap lagi. */
-    private fun script(sizeMb: Long, algo: String?, sw: Int, restoreOnFail: Boolean, boot: Boolean = false): String = buildString {
+    private fun script(sizeMb: Long, algo: String?, sw: Int, restoreOnFail: Boolean, boot: Boolean = false, level: Int = 0): String = buildString {
+        appendLine(KILL_LOOP + "true")
         appendLine("Z=/dev/block/zram0; [ -b \"\$Z\" ] || Z=/dev/zram0")
         appendLine("S=$S")
         appendLine("[ -e \"\$S/disksize\" ] || exit 10")
@@ -107,7 +110,11 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
         // Prioritas tinggi supaya zRAM dipakai lebih dulu daripada swap lain.
         appendLine("swapon -p 32767 \"\$Z\" 2>/dev/null || swapon \"\$Z\" || fail 14")
         appendLine("sh $DIR/tune.sh")
-        if (boot) {
+        if (level >= 1) {
+            // Penjaga: pasang ulang nilai tiap 60 detik karena ROM Transsion suka mengembalikan swappiness/watermark.
+            appendLine("if command -v setsid >/dev/null 2>&1; then setsid sh $DIR/tune.sh loop >/dev/null 2>&1 < /dev/null &")
+            appendLine("else nohup sh $DIR/tune.sh loop >/dev/null 2>&1 < /dev/null & fi")
+        } else if (boot) {
             appendLine("if command -v setsid >/dev/null 2>&1; then setsid sh $DIR/tune.sh late >/dev/null 2>&1 < /dev/null &")
             appendLine("else nohup sh $DIR/tune.sh late >/dev/null 2>&1 < /dev/null & fi")
         }
@@ -125,8 +132,9 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
     }
 
     /** Tulis skrip penyetel (swappiness proc + cgroup memori, page-cluster, watermark) ke [DIR]. */
-    private suspend fun writeTune(sw: Int): Boolean {
-        val body = ctx.assets.open("senza_zram_tune.sh").bufferedReader().use { it.readText() }.replace("#SW#", sw.toString())
+    private suspend fun writeTune(sw: Int, level: Int): Boolean {
+        val body = ctx.assets.open("senza_zram_tune.sh").bufferedReader().use { it.readText() }
+            .replace("#SW#", sw.toString()).replace("#LV#", level.toString())
         val cmd = "mkdir -p $DIR && cat > $DIR/tune.sh <<'SENZA_TUNE_EOF'\n$body\nSENZA_TUNE_EOF\nchmod 700 $DIR/tune.sh"
         return access.runRootEdit(cmd, "simpan skrip penyetel zRAM").ok
     }
@@ -136,11 +144,13 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
         access.runRootEdit(cmd, "simpan skrip boot zRAM")
     }
 
-    private suspend fun run(sizeMb: Long, algo: String?, sw: Int, boot: Boolean): Res {
-        if (!writeTune(sw)) return Res(false, "Gagal menyimpan skrip penyetel zRAM.")
-        val r = access.runRootEdit(script(sizeMb, algo, sw, true), "zRAM $sizeMb MB", 120_000)
+    private suspend fun run(sizeMb: Long, algo: String?, sw: Int, boot: Boolean, level: Int = 0): Res {
+        if (!writeTune(sw, level)) return Res(false, "Gagal menyimpan skrip penyetel zRAM.")
+        val r = access.runRootEdit(script(sizeMb, algo, sw, true, level = level), "zRAM $sizeMb MB", 120_000)
         if (!r.ok) return Res(false, explain(r.exitCode))
-        if (boot) writeBoot(script(sizeMb, algo, sw, false, boot = true)) else access.runRootEdit("rm -rf $DIR", "hapus skrip boot zRAM")
+        if (boot) writeBoot(script(sizeMb, algo, sw, false, boot = true, level = level))
+        else if (level >= 1) access.runRootEdit("rm -f $DIR/boot.sh", "hapus skrip boot zRAM")   // tune.sh tetap ada supaya penjaga hidup
+        else access.runRootEdit(KILL_LOOP + "rm -rf $DIR", "hapus skrip boot zRAM")
         bootOn = boot
         val after = read()
         val swOk = after.swappiness == sw || (sw > 100 && after.swappiness == 100)
@@ -150,7 +160,7 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
         else Res(false, "Perintah selesai tapi nilai belum sesuai (zRAM ${after.diskMb} MB, swap ${after.swapTotalMb} MB).")
     }
 
-    suspend fun apply(sizeMb: Long, algo: String?, sw: Int, boot: Boolean): Res = withContext(Dispatchers.IO) {
+    suspend fun apply(sizeMb: Long, algo: String?, sw: Int, boot: Boolean, level: Int = 0): Res = withContext(Dispatchers.IO) {
         if (!access.isRootVerified) return@withContext Res(false, "Butuh akses root yang sudah diverifikasi.")
         if (sizeMb !in MIN_MB..MAX_MB) return@withContext Res(false, "Ukuran zRAM harus 512 MB sampai 8 GB.")
         if (sw !in 0..MAX_SWAPPINESS) return@withContext Res(false, "Swappiness harus 0 sampai 200.")
@@ -164,13 +174,14 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
                 .putInt("orig_sw", cur.swappiness ?: 60)
                 .apply()
         }
-        run(sizeMb, algo, sw, boot)
+        if (level !in 0..2) return@withContext Res(false, "Profil zRAM tidak dikenal.")
+        run(sizeMb, algo, sw, boot, level)
     }
 
     /** Hapus penerapan otomatis saat boot dan kembalikan ke nilai bawaan HP (bila sempat tercatat). */
     suspend fun restoreDefault(): Res = withContext(Dispatchers.IO) {
         if (!access.isRootVerified) return@withContext Res(false, "Butuh akses root yang sudah diverifikasi.")
-        access.runRootEdit("rm -rf $DIR", "hapus skrip boot zRAM")
+        access.runRootEdit(KILL_LOOP + "rm -rf $DIR", "hapus skrip boot zRAM")
         bootOn = false
         if (!prefs.contains("orig_mb")) return@withContext Res(true, "Penerapan saat boot dihapus. Restart HP untuk kembali ke zRAM bawaan.")
         val mb = prefs.getLong("orig_mb", 0L)

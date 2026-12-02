@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 
 private val SIZES = listOf("1 GB" to 1024L, "2 GB" to 2048L, "3 GB" to 3072L, "4 GB" to 4096L, "6 GB" to 6144L, "8 GB" to 8192L)
 private val SWAPS = listOf(60, 100, 130, 160, 200)
+private val LEVELS = listOf("Seimbang", "Agresif", "Maksimal")
 
 @Composable
 fun ZramTab(s: ServiceLocator) {
@@ -30,7 +31,8 @@ fun ZramTab(s: ServiceLocator) {
     var info by remember { mutableStateOf<ZramTuner.Info?>(null) }
     var sizeIdx by remember { mutableStateOf(SIZES.lastIndex) }   // bawaan: 8 GB
     var algoIdx by remember { mutableStateOf(0) }                 // 0 = pakai yang sedang aktif
-    var swIdx by remember { mutableStateOf(SWAPS.indexOf(160)) }
+    var swIdx by remember { mutableStateOf(SWAPS.indexOf(200)) }
+    var lvIdx by remember { mutableStateOf(2) }                   // bawaan: Maksimal
     var boot by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
@@ -70,7 +72,9 @@ fun ZramTab(s: ServiceLocator) {
             Caption("Algoritma kompresi")
             ChipRow(listOf("Bawaan") + algos, algoIdx) { algoIdx = it }
         }
-        Caption("Swappiness (makin tinggi makin sering memakai zRAM; 160 disarankan, kernel lama maksimal 100)")
+        Caption("Profil pemakaian zRAM (Maksimal: swappiness 200, kswapd bangun lebih awal, nilai dijaga tiap 60 detik, app latar didorong ke zRAM bila kernel mendukung)")
+        ChipRow(LEVELS, lvIdx) { lvIdx = it; if (it >= 1) swIdx = SWAPS.indexOf(200) }
+        Caption("Swappiness (makin tinggi makin sering memakai zRAM; 200 disarankan, kernel lama maksimal 100)")
         ChipRow(SWAPS.map { it.toString() }, swIdx) { swIdx = it }
         Chip(if (boot) "Terapkan saat boot: AKTIF" else "Terapkan saat boot: NONAKTIF", boot) { boot = !boot }
         if (!rootOk) Caption("Fitur ini butuh akses root. Izinkan di root manager, lalu tekan Minta izin root di Tools → Akses.", color = g.warn)
@@ -91,7 +95,7 @@ fun ZramTab(s: ServiceLocator) {
             confirm = false
             scope.launch {
                 busy = true; msg = null
-                msg = z.apply(sizeMb, chosenAlgo, SWAPS[swIdx], boot).message
+                msg = z.apply(sizeMb, chosenAlgo, SWAPS[swIdx], boot, lvIdx).message
                 info = z.read()
                 busy = false
             }
