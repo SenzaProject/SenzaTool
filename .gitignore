@@ -14,7 +14,3 @@
 
 # Keystore penanda tangan APK proyek ini (dikomit supaya semua build CI memakai tanda tangan yang sama)
 !app/senza-release.jks
-
-# Kunci privat lisensi Pro: jangan pernah masuk repo
-*.pem
-.senza-license/

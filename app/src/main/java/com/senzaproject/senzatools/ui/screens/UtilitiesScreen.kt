@@ -37,23 +37,23 @@ fun copyText(ctx: Context, label: String, text: String) {
 fun UtilitiesScreen(s: ServiceLocator) {
     FeatureHub("Toolkit", "Alat sistem, dikelompokkan menurut fungsi", listOf(
         FeatureGroup("Performa & Game", listOf(
-            Feature("Game", Icons.Rounded.SportsEsports, pro = true) { GameFocusTab(s) },
-            Feature("Kernel", Icons.Rounded.DeveloperBoard, pro = true) { KernelTab(s) },
-            Feature("Thermal", Icons.Rounded.Thermostat, pro = true) { ThermalTab(s) },
-            Feature("Fake Device", Icons.Rounded.Smartphone, pro = true) { FakeDeviceTab(s) }
+            Feature("Game", Icons.Rounded.SportsEsports) { GameFocusTab(s) },
+            Feature("Kernel", Icons.Rounded.DeveloperBoard) { KernelTab(s) },
+            Feature("Thermal", Icons.Rounded.Thermostat) { ThermalTab(s) },
+            Feature("Fake Device", Icons.Rounded.Smartphone) { FakeDeviceTab(s) }
         )),
         FeatureGroup("Memori", listOf(
             Feature("RAM", Icons.Rounded.Memory) { RamTab(s) },
             Feature("zRAM", Icons.Rounded.Layers) { ZramTab(s) }
         )),
         FeatureGroup("Layar", listOf(
-            Feature("DPI", Icons.Rounded.AspectRatio, pro = true) { DpiTab(s) },
-            Feature("Rotasi", Icons.Rounded.ScreenRotation, pro = true) { RotationTab(s) },
-            Feature("Brightness Fix", Icons.Rounded.BrightnessMedium, pro = true) { BrightnessFixTab(s) }
+            Feature("DPI", Icons.Rounded.AspectRatio) { DpiTab(s) },
+            Feature("Rotasi", Icons.Rounded.ScreenRotation) { RotationTab(s) },
+            Feature("Brightness Fix", Icons.Rounded.BrightnessMedium) { BrightnessFixTab(s) }
         )),
         FeatureGroup("Baterai & Daya", listOf(
             Feature("Charger", Icons.Rounded.BatteryChargingFull) { ChargerTab(s) },
-            Feature("Hibernation", Icons.Rounded.Bedtime, pro = true) { HibernationTab(s) }
+            Feature("Hibernation", Icons.Rounded.Bedtime) { HibernationTab(s) }
         )),
         FeatureGroup("Jaringan", listOf(
             Feature("DNS", Icons.Rounded.Dns) { DnsTab(s) },
@@ -62,7 +62,7 @@ fun UtilitiesScreen(s: ServiceLocator) {
         FeatureGroup("Sistem & Log", listOf(
             Feature("Logcat", Icons.Rounded.BugReport) { LogcatTab(s) },
             Feature("SELinux", Icons.Rounded.Security) { SelinuxControlTab(s) },
-            Feature("Ekspor", Icons.Rounded.Share, pro = true) { ExportTab(s) },
+            Feature("Ekspor", Icons.Rounded.Share) { ExportTab(s) },
             Feature("Pintasan", Icons.Rounded.Bolt) { ShortcutsTab() }
         ))
     ))

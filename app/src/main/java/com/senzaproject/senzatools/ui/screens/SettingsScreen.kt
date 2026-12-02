@@ -52,7 +52,7 @@ fun SettingsScreen(s: ServiceLocator, onBack: () -> Unit = {}) {
 
         GlassCard {
             Heading("Privasi & data")
-            Caption("Semua analisis berjalan di perangkat. Tidak ada telemetri, iklan, atau akun. Jaringan keluar hanya untuk tes jaringan yang kamu jalankan${if (BuildConfig.IS_PRO) " dan satu permintaan HTTPS untuk membaca jam server (pengecekan masa langganan)" else ""}.")
+            Caption("Semua analisis berjalan di perangkat. Tidak ada telemetri, iklan, atau akun. Jaringan keluar hanya untuk tes jaringan yang kamu jalankan.")
             KeyValue("Cache analisis", cacheSize.formatBytes())
             GlassButton("Bersihkan cache", {
                 Saf.clearCache(ctx)
@@ -60,14 +60,10 @@ fun SettingsScreen(s: ServiceLocator, onBack: () -> Unit = {}) {
             })
         }
 
-        if (BuildConfig.IS_PRO) LicenseCard()
-
         GlassCard {
             Heading("Tentang")
             KeyValue("Versi", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             KeyValue("Build CI", if (BuildConfig.BUILD_NUMBER > 0) "#${BuildConfig.BUILD_NUMBER}" else "Build lokal")
-            KeyValue("Edisi", if (BuildConfig.IS_PRO) "Pro" else "Reguler")
-            if (BuildConfig.IS_PRO) KeyValue("ID perangkat", com.senzaproject.senzatools.license.License.deviceIdPretty())
             KeyValue("Pengembang", "SenzaProject")
             KeyValue("Perangkat", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
         }

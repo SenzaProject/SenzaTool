@@ -150,8 +150,7 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
         else Res(false, "Perintah selesai tapi nilai belum sesuai (zRAM ${after.diskMb} MB, swap ${after.swapTotalMb} MB).")
     }
 
-    suspend fun apply(sizeMb: Long, algo: String?, sw: Int, bootRequested: Boolean): Res = withContext(Dispatchers.IO) {
-        val boot = bootRequested && com.senzaproject.senzatools.license.License.unlocked // penerapan saat boot: fitur Pro
+    suspend fun apply(sizeMb: Long, algo: String?, sw: Int, boot: Boolean): Res = withContext(Dispatchers.IO) {
         if (!access.isRootVerified) return@withContext Res(false, "Butuh akses root yang sudah diverifikasi.")
         if (sizeMb !in MIN_MB..MAX_MB) return@withContext Res(false, "Ukuran zRAM harus 512 MB sampai 8 GB.")
         if (sw !in 0..MAX_SWAPPINESS) return@withContext Res(false, "Swappiness harus 0 sampai 200.")
@@ -166,14 +165,6 @@ class ZramTuner(private val ctx: Context, private val access: AccessManager) {
                 .apply()
         }
         run(sizeMb, algo, sw, boot)
-    }
-
-    /** Hanya hapus penerapan otomatis saat boot (zRAM yang sedang berjalan tidak diubah). */
-    suspend fun removeBoot() = withContext(Dispatchers.IO) {
-        if (access.isRootVerified) {
-            access.runRootEdit("rm -rf $DIR", "hapus skrip boot zRAM")
-            bootOn = false
-        }
     }
 
     /** Hapus penerapan otomatis saat boot dan kembalikan ke nilai bawaan HP (bila sempat tercatat). */

@@ -1,2 +1,0 @@
-# Kunci publik lisensi (base64, satu baris). Buat dengan: python3 tools/license/gen_keypair.py
-GANTI_DENGAN_KUNCI_PUBLIK

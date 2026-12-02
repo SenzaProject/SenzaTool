@@ -42,12 +42,12 @@ fun ToolsScreen(s: ServiceLocator) {
         )),
         FeatureGroup("Pemantauan", listOf(
             Feature("Monitor", Icons.Rounded.ShowChart) { MonitorTab(s) },
-            Feature("Performa", Icons.Rounded.Speed, pro = true) { PerfTab(s) },
+            Feature("Performa", Icons.Rounded.Speed) { PerfTab(s) },
             Feature("Log", Icons.Rounded.Description) { LogTab(s) }
         )),
         FeatureGroup("Flashing", listOf(
-            Feature("Flash Tool", Icons.Rounded.FlashOn, pro = true) { FlashToolTab(s) },
-            Feature("Flash ROM", Icons.Rounded.SystemUpdate, pro = true) { RomFlashTab(s) }
+            Feature("Flash Tool", Icons.Rounded.FlashOn) { FlashToolTab(s) },
+            Feature("Flash ROM", Icons.Rounded.SystemUpdate) { RomFlashTab(s) }
         ))
     ))
 }
