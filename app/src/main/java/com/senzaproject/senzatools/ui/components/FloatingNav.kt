@@ -170,8 +170,7 @@ private class LensShader {
 // ---------------------------------------------------------------------------------- Bar liquid glass
 
 /**
- * Susunan seperti app Foto iOS 27: lingkaran kaca di kiri (Home), pil kaca berisi menu dengan lensa yang
- * mengikuti jari di tengah, dan lingkaran kaca di kanan (Settings).
+ * Bar kaca melayang selebar layar dengan 6 menu (tata letak sama seperti bar default) dan lensa yang mengikuti jari.
  */
 @android.annotation.SuppressLint("NewApi")
 @Composable
@@ -184,7 +183,7 @@ private fun LiquidNavBar(
 ) {
     val g = LocalGlass.current
     val density = LocalDensity.current
-    val items = remember { Dest.inNav.filter { it != Dest.HOME }.toTypedArray() }
+    val items = Dest.inNav
     val n = items.size
     val scope = rememberCoroutineScope()
     val barShape = RoundedCornerShape(BarHeight / 2)
@@ -198,7 +197,7 @@ private fun LiquidNavBar(
     val barH = with(density) { BarHeight.toPx() }
     val itemW = if (barSize.width > 0) (barSize.width - 2f * padPx) / n else 0f
     val lensW = itemW * 1.30f
-    val lensH = barH * 1.20f
+    val lensH = barH * 1.14f
     val pillW = (itemW - with(density) { 4.dp.toPx() }).coerceAtLeast(1f)
     val pillH = barH - with(density) { 12.dp.toPx() }
     val sx0 = if (lensW > 0f) pillW / lensW else 1f
@@ -224,16 +223,10 @@ private fun LiquidNavBar(
     val blurPx = with(density) { (if (soft) 20.dp else 12.dp).toPx() }
 
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            GlassCircle(Dest.HOME.icon, tr(Dest.HOME.label), current == Dest.HOME, backdrop, soft) { onSelect(Dest.HOME) }
-
+        run {
             Box(
                 Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .height(BarHeight)
                     .onGloballyPositioned { barRoot = it.positionInRoot(); barSize = it.size }
             ) {
@@ -241,12 +234,8 @@ private fun LiquidNavBar(
                 Box(
                     Modifier
                         .matchParentSize()
-                        .graphicsLayer {
-                            shape = barShape
-                            clip = true
-                            renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
-                        }
-                        .drawBehind { translate(-barRoot.x, -barRoot.y) { drawLayer(backdrop) } }
+                        .clip(barShape)
+                        .backdropBlur(backdrop, if (soft) 24.dp else 16.dp) { barRoot }
                 )
                 // 2) tint + tepi
                 Box(
@@ -358,87 +347,19 @@ private fun LiquidNavBar(
                     )
                 }
             }
-
-            GlassCircle(Dest.SETTINGS.icon, tr(Dest.SETTINGS.label), false, backdrop, soft) { onSelect(Dest.SETTINGS) }
         }
     }
 }
 
 private fun glassTint(dark: Boolean, soft: Boolean): Color = when {
-    dark && soft -> Color(0xA612183A)
-    dark -> Color(0x8C12183A)
-    soft -> Color(0xB3FFFFFF)
-    else -> Color(0x8CFFFFFF)
+    dark && soft -> Color(0x8012183A)
+    dark -> Color(0x5C12183A)
+    soft -> Color(0x73FFFFFF)
+    else -> Color(0x4DFFFFFF)
 }
 
 private fun glassRim(): Brush =
     Brush.linearGradient(listOf(Color.White.copy(0.95f), Color.White.copy(0.25f), Color.White.copy(0.6f)))
-
-/** Tombol bulat kaca (kiri/kanan bar). Saat ditekan: membesar dengan pegas dan membiaskan isi di belakangnya. */
-@android.annotation.SuppressLint("NewApi")
-@Composable
-private fun GlassCircle(
-    icon: ImageVector,
-    desc: String,
-    selected: Boolean,
-    backdrop: GraphicsLayer,
-    soft: Boolean,
-    onClick: () -> Unit
-) {
-    val g = LocalGlass.current
-    val density = LocalDensity.current
-    val inter = remember { MutableInteractionSource() }
-    val pressed by inter.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 1.14f else 1f, spring(dampingRatio = 0.55f, stiffness = 450f), label = "circleScale")
-    val press by animateFloatAsState(if (pressed) 1f else 0f, tween(160), label = "circlePress")
-    var root by remember { mutableStateOf(Offset.Zero) }
-    val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LensShader() else null }
-    val blurPx = with(density) { (if (soft) 20.dp else 12.dp).toPx() }
-    val veil = if (g.dark) Color(0x2EFFFFFF) else Color(0x80FFFFFF)
-
-    Box(
-        Modifier
-            .size(BarHeight)
-            .onGloballyPositioned { root = it.positionInRoot() }
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = inter, indication = null, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    shape = CircleShape
-                    clip = true
-                    renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
-                }
-                .drawBehind { translate(-root.x, -root.y) { drawLayer(backdrop) } }
-        )
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(glassTint(g.dark, soft), CircleShape)
-                .border(1.dp, glassRim(), CircleShape)
-        )
-        // pembiasan saat ditekan
-        Box(
-            Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    shape = CircleShape
-                    clip = true
-                    alpha = press
-                    renderEffect = shader?.effect(size.width, size.height, soft)
-                }
-                .drawBehind {
-                    translate(-root.x, -root.y) { drawLayer(backdrop) }
-                    drawRect(veil)
-                }
-        )
-        Box(Modifier.matchParentSize().graphicsLayer { alpha = press }.drawBehind { drawLensRim() })
-        Icon(icon, desc, tint = if (selected) g.accent else g.text, modifier = Modifier.size(26.dp))
-    }
-}
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLensRim() {
     val w = size.width

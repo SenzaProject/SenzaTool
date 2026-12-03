@@ -92,6 +92,8 @@ import com.senzaproject.senzatools.ui.theme.LocalGlass
 import com.senzaproject.senzatools.ui.theme.LocalReducedEffects
 import com.senzaproject.senzatools.ui.theme.LocalNavInset
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.geometry.CornerRadius
 import kotlin.math.max
 import kotlin.math.min
@@ -115,12 +117,24 @@ fun GlassBackground(content: @Composable BoxScope.() -> Unit) {
     }
     val spec = LocalStyleSpec.current
     val img = bmp
-    Box(Modifier.fillMaxSize().then(if (img != null) Modifier.background(g.bgTop) else Modifier.styleBackground(g, spec.style))) {
-        if (img != null) {
-            Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background((if (g.dark) Color.Black else Color.White).copy(alpha = prefs.wallpaperDim / 100f)))
+    // Layer khusus latar (tanpa kartu) untuk blur kartu kaca.
+    val bgLayer = androidx.compose.ui.graphics.rememberGraphicsLayer()
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .recordInto(bgLayer)
+                .then(if (img != null) Modifier.background(g.bgTop) else Modifier.styleBackground(g, spec.style))
+        ) {
+            if (img != null) {
+                Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background((if (g.dark) Color.Black else Color.White).copy(alpha = prefs.wallpaperDim / 100f)))
+            }
         }
-        CompositionLocalProvider(LocalCardAlpha provides (if (img != null) 0.82f else 1f)) {
+        CompositionLocalProvider(
+            LocalCardAlpha provides (if (img != null) 0.82f else 1f),
+            LocalGlassBackdrop provides bgLayer
+        ) {
             content()
         }
     }
@@ -210,43 +224,19 @@ fun GlassCard(
         UiStyle.DEFAULT -> SolidColor(if (strong) g.borderHi else g.borderLo)
     }
     val glass = spec.glass
-    val fillColor = (if (strong) g.glassFillStrong else g.glassFill).copy(alpha = if (strong && glass) minOf(1f, cardAlpha + 0.14f) else cardAlpha)
+    val backdrop = LocalGlassBackdrop.current
+    if (glass && backdrop != null) {
+        GlassPane(modifier, strong, padding, onClick, backdrop, shape, rim, cardAlpha, content)
+        return
+    }
+    val fillColor = (if (strong) g.glassFillStrong else g.glassFill).copy(alpha = cardAlpha)
     Column(
         modifier
             .fillMaxWidth()
-            .then(
-                if (glass) Modifier.shadow(
-                    elevation = if (spec.style == UiStyle.LIQUID) 10.dp else 6.dp,
-                    shape = shape,
-                    ambientColor = g.accent.copy(alpha = if (spec.style == UiStyle.LIQUID) 0.22f else 0.10f),
-                    spotColor = g.accent.copy(alpha = if (spec.style == UiStyle.LIQUID) 0.30f else 0.14f)
-                ) else Modifier
-            )
             .clip(shape)
             .background(fillColor)
             .then(
-                if (glass) Modifier.drawBehind {
-                    val liquid = spec.style == UiStyle.LIQUID
-                    // kilau cembung di bagian atas
-                    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = spec.shine * (if (g.dark) 0.55f else 1f)), Color.Transparent), endY = size.height * 0.55f))
-                    // cahaya terbias di dasar kartu
-                    drawRect(
-                        Brush.radialGradient(
-                            listOf(g.accent2.copy(alpha = if (liquid) 0.20f else 0.10f), Color.Transparent),
-                            center = Offset(size.width * 0.5f, size.height * 1.15f), radius = size.width * 0.75f
-                        )
-                    )
-                    // pita tepi dalam (kesan ketebalan kaca)
-                    val bw = if (liquid) 3.dp.toPx() else 2.dp.toPx()
-                    val cr = spec.cardRadius.toPx()
-                    drawRoundRect(
-                        Brush.linearGradient(listOf(Color.White.copy(alpha = if (liquid) 0.30f else 0.18f), Color.Transparent, Color.White.copy(alpha = if (liquid) 0.16f else 0.08f))),
-                        topLeft = Offset(bw / 2f + 1.dp.toPx(), bw / 2f + 1.dp.toPx()),
-                        size = Size(size.width - bw - 2.dp.toPx(), size.height - bw - 2.dp.toPx()),
-                        cornerRadius = CornerRadius(cr - bw, cr - bw),
-                        style = Stroke(bw)
-                    )
-                } else if (spec.shine > 0f) Modifier.drawBehind {
+                if (spec.shine > 0f) Modifier.drawBehind {
                     drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = spec.shine), Color.Transparent), endY = size.height * 0.55f))
                 } else Modifier
             )
@@ -256,6 +246,69 @@ fun GlassCard(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         content = content
     )
+}
+
+/**
+ * Kartu kaca bening: latar di belakangnya diburamkan, isi hanya selapis tipis warna (jadi latar tetap kelihatan),
+ * ditambah kilau atas dan tepi spekuler yang terang di kiri-atas / kanan-bawah.
+ */
+@Composable
+private fun GlassPane(
+    modifier: Modifier,
+    strong: Boolean,
+    padding: Dp,
+    onClick: (() -> Unit)?,
+    backdrop: androidx.compose.ui.graphics.layer.GraphicsLayer,
+    shape: androidx.compose.ui.graphics.Shape,
+    rim: Brush,
+    cardAlpha: Float,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val g = LocalGlass.current
+    val spec = LocalStyleSpec.current
+    val liquid = spec.style == UiStyle.LIQUID
+    var root by remember { mutableStateOf(Offset.Zero) }
+    // Tanpa blur (Android < 12) isi dibuat lebih pekat supaya teks tetap terbaca.
+    val veil = if (BlurSupported) cardAlpha else maxOf(cardAlpha, 0.72f)
+    val fill = (if (strong) g.glassFillStrong else g.glassFill).copy(alpha = if (strong) minOf(1f, veil + 0.12f) else veil)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { root = it.positionInRoot() }
+            .shadow(
+                elevation = if (liquid) 8.dp else 5.dp,
+                shape = shape,
+                ambientColor = Color.Black.copy(alpha = 0.10f),
+                spotColor = Color.Black.copy(alpha = 0.16f)
+            )
+            .clip(shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        // 1) latar di belakang kartu, diburamkan
+        Box(Modifier.matchParentSize().backdropBlur(backdrop, if (liquid) 18.dp else 26.dp) { root })
+        // 2) selapis tipis warna + kilau + tepi
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(fill)
+                .drawBehind {
+                    // kilau cembung di bagian atas
+                    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = spec.shine * (if (g.dark) 0.6f else 0.9f)), Color.Transparent), endY = size.height * 0.45f))
+                    // pita tepi dalam: kesan ketebalan kaca
+                    val bw = if (liquid) 3.dp.toPx() else 2.dp.toPx()
+                    val cr = spec.cardRadius.toPx()
+                    drawRoundRect(
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = if (liquid) 0.35f else 0.20f), Color.Transparent, Color.White.copy(alpha = if (liquid) 0.20f else 0.10f))),
+                        topLeft = Offset(bw / 2f + 1.dp.toPx(), bw / 2f + 1.dp.toPx()),
+                        size = Size(size.width - bw - 2.dp.toPx(), size.height - bw - 2.dp.toPx()),
+                        cornerRadius = CornerRadius(cr - bw, cr - bw),
+                        style = Stroke(bw)
+                    )
+                }
+                .border(1.dp, rim, shape)
+        )
+        Column(Modifier.padding(padding), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    }
 }
 
 @Composable

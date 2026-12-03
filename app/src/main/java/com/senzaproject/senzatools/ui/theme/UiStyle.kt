@@ -38,8 +38,8 @@ data class StyleSpec(
 
 fun specFor(style: UiStyle): StyleSpec = when (style) {
     UiStyle.DEFAULT -> StyleSpec(style, 14.dp, 10.dp, 1f, 0f)
-    UiStyle.LIQUID -> StyleSpec(style, 26.dp, 22.dp, 0.46f, 0.30f)
-    UiStyle.SOFT -> StyleSpec(style, 30.dp, 24.dp, 0.68f, 0.12f)
+    UiStyle.LIQUID -> StyleSpec(style, 26.dp, 22.dp, 0.28f, 0.34f)
+    UiStyle.SOFT -> StyleSpec(style, 30.dp, 24.dp, 0.44f, 0.16f)
     UiStyle.CYBER -> StyleSpec(style, 4.dp, 4.dp, 0.88f, 0f)
 }
 
