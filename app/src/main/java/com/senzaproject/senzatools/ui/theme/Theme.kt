@@ -77,6 +77,8 @@ val LightPalette = GlassPalette(
 
 val LocalGlass = staticCompositionLocalOf { DarkPalette }
 val LocalReducedEffects = staticCompositionLocalOf { false }
+/** Opasitas kartu; sedikit transparan bila ada wallpaper supaya gambarnya tetap terlihat. */
+val LocalCardAlpha = staticCompositionLocalOf { 1f }
 /** [themeMode]: 0 = ikuti sistem, 1 = terang, 2 = gelap. */
 @Composable
 fun SenzaTheme(themeMode: Int, content: @Composable () -> Unit) {

@@ -11,6 +11,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlin.math.abs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,23 +70,51 @@ private fun SenzaRoot(s: ServiceLocator) {
     val factory = VmFactory(s)
     val analyzerVm: AnalyzerViewModel = viewModel(factory = factory)
 
+    val pages = Dest.inNav
+    val pagerState = rememberPagerState(initialPage = pages.indexOf(dest).coerceAtLeast(0), pageCount = { pages.size })
+
     BackHandler(enabled = dest != Dest.HOME) { current = Dest.HOME.name }
+
+    // Geser kiri/kanan selesai -> samakan menu aktif.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            if (current != Dest.SETTINGS.name) current = pages[page].name
+        }
+    }
+    // Klik menu / tombol di Home -> pager ikut pindah (geser halus bila bertetangga, langsung bila jauh).
+    LaunchedEffect(current) {
+        val idx = pages.indexOfFirst { it.name == current }
+        if (idx >= 0 && idx != pagerState.currentPage) {
+            if (abs(idx - pagerState.currentPage) == 1) pagerState.animateScrollToPage(idx) else pagerState.scrollToPage(idx)
+        }
+    }
 
     GlassBackground {
         Column(Modifier.fillMaxSize()) {
             // Settings adalah layar sub (dibuka dari Home), jadi bar navigasi disembunyikan di sana.
             Box(Modifier.weight(1f).fillMaxWidth().then(if (dest == Dest.SETTINGS) Modifier.navigationBarsPadding() else Modifier)) {
-                when (dest) {
-                    Dest.HOME -> HomeScreen(s) { current = it.name }
-                    Dest.DEVICE -> DeviceScreen(s)
-                    Dest.ANALYZER -> AnalyzerScreen(s, analyzerVm)
-                    Dest.TOOLS -> ToolsScreen(s)
-                    Dest.ADVANCED -> AdvancedScreen(s)
-                    Dest.TOOLKIT -> UtilitiesScreen(s)
-                    Dest.SETTINGS -> SettingsScreen(s) { current = Dest.HOME.name }
+                if (dest == Dest.SETTINGS) {
+                    SettingsScreen(s) { current = Dest.HOME.name }
+                } else {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = s.uiPrefs.swipeNav,
+                        key = { pages[it].name }
+                    ) { page ->
+                        when (pages[page]) {
+                            Dest.HOME -> HomeScreen(s) { current = it.name }
+                            Dest.DEVICE -> DeviceScreen(s)
+                            Dest.ANALYZER -> AnalyzerScreen(s, analyzerVm)
+                            Dest.TOOLS -> ToolsScreen(s)
+                            Dest.ADVANCED -> AdvancedScreen(s)
+                            Dest.TOOLKIT -> UtilitiesScreen(s)
+                            else -> Unit
+                        }
+                    }
                 }
             }
-            if (dest != Dest.SETTINGS) BottomNavBar(dest, { current = it.name })
+            if (dest != Dest.SETTINGS) BottomNavBar(pages[pagerState.targetPage.coerceIn(0, pages.lastIndex)], { current = it.name })
         }
         // Menu daya: selalu tampil di kanan atas, di semua layar.
         PowerButton(s, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp))

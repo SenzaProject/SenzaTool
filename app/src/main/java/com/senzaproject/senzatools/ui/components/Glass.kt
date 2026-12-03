@@ -9,6 +9,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +47,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,6 +64,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,6 +82,8 @@ import androidx.compose.ui.unit.sp
 import com.senzaproject.senzatools.domain.model.Certainty
 import com.senzaproject.senzatools.domain.model.InfoSection
 import com.senzaproject.senzatools.domain.model.Severity
+import com.senzaproject.senzatools.di.LocalServices
+import com.senzaproject.senzatools.ui.theme.LocalCardAlpha
 import com.senzaproject.senzatools.ui.theme.LocalGlass
 import com.senzaproject.senzatools.ui.theme.LocalReducedEffects
 import kotlin.math.max
@@ -86,7 +94,28 @@ import com.senzaproject.senzatools.i18n.tr
 
 @Composable
 fun GlassBackground(content: @Composable BoxScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(LocalGlass.current.bgTop), content = content)
+    val g = LocalGlass.current
+    val prefs = LocalServices.current.uiPrefs
+    val version = prefs.wallpaperVersion
+    val bmp by produceState<ImageBitmap?>(null, version) {
+        value = if (version <= 0) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                android.graphics.BitmapFactory.decodeFile(prefs.wallpaperFile.path)?.asImageBitmap()
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(g.bgTop)) {
+        val img = bmp
+        if (img != null) {
+            Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background((if (g.dark) Color.Black else Color.White).copy(alpha = prefs.wallpaperDim / 100f)))
+        }
+        CompositionLocalProvider(LocalCardAlpha provides (if (img != null) 0.82f else 1f)) {
+            content()
+        }
+    }
 }
 
 // ------------------------------------------------------------------ Util
@@ -162,12 +191,13 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val g = LocalGlass.current
+    val cardAlpha = LocalCardAlpha.current
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (strong) g.glassFillStrong else g.glassFill)
+            .background((if (strong) g.glassFillStrong else g.glassFill).copy(alpha = cardAlpha))
             .border(1.dp, if (strong) g.borderHi else g.borderLo, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),

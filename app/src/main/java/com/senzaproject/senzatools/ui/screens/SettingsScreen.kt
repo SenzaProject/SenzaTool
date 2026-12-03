@@ -1,6 +1,11 @@
 package com.senzaproject.senzatools.ui.screens
 
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -32,6 +37,12 @@ fun SettingsScreen(s: ServiceLocator, onBack: () -> Unit = {}) {
     }
 
     var showLang by remember { mutableStateOf(false) }
+    var wpMsg by remember { mutableStateOf<String?>(null) }
+    val pickWallpaper = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            wpMsg = if (s.uiPrefs.setWallpaper(uri)) "Wallpaper diterapkan." else "Gambar tidak bisa dibaca. Coba gambar lain."
+        }
+    }
 
     ScreenScaffold(
         "Settings", "Tampilan, privasi, dan pembaruan",
@@ -49,6 +60,32 @@ fun SettingsScreen(s: ServiceLocator, onBack: () -> Unit = {}) {
             ChipRow(listOf("Ikuti sistem", "Terang", "Gelap"), s.uiPrefs.themeMode) { s.uiPrefs.setThemeMode(it) }
         }
         if (showLang) LanguageDialog { showLang = false }
+
+        GlassCard {
+            Heading("Latar belakang")
+            Caption("Pilih gambar dari galeri sebagai wallpaper aplikasi. Kartu dibuat sedikit transparan supaya gambarnya terlihat.")
+            GlassButton("Pilih dari galeri", {
+                pickWallpaper.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }, Modifier.fillMaxWidth(), primary = true)
+            if (s.uiPrefs.hasWallpaper) {
+                val g = com.senzaproject.senzatools.ui.theme.LocalGlass.current
+                Caption("Kegelapan lapisan (supaya teks mudah dibaca): ${s.uiPrefs.wallpaperDim}%")
+                Slider(
+                    s.uiPrefs.wallpaperDim.toFloat(), { s.uiPrefs.setWallpaperDim(it.toInt()) }, valueRange = 0f..80f,
+                    colors = SliderDefaults.colors(thumbColor = g.accent, activeTrackColor = g.accent, inactiveTrackColor = g.glassFillStrong)
+                )
+                GlassButton("Hapus wallpaper", { s.uiPrefs.clearWallpaper(); wpMsg = "Wallpaper dihapus." }, Modifier.fillMaxWidth())
+            }
+            wpMsg?.let { Body(it) }
+        }
+
+        GlassCard {
+            Heading("Navigasi")
+            Chip(if (s.uiPrefs.swipeNav) "Geser kiri/kanan antar menu: AKTIF" else "Geser kiri/kanan antar menu: NONAKTIF", s.uiPrefs.swipeNav) {
+                s.uiPrefs.setSwipeNav(!s.uiPrefs.swipeNav)
+            }
+            Caption("Geser layar ke kiri atau kanan untuk pindah Home, Device, Analyzer, Tools, Advanced, dan Toolkit. Geseran di atas baris pilihan yang bisa digulir menyamping tetap menggulir baris itu.")
+        }
 
         GlassCard {
             Heading("Privasi & data")
