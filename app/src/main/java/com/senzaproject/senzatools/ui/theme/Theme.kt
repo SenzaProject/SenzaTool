@@ -1,6 +1,10 @@
 package com.senzaproject.senzatools.ui.theme
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
@@ -81,13 +85,26 @@ val LocalReducedEffects = staticCompositionLocalOf { false }
 val LocalCardAlpha = staticCompositionLocalOf { 1f }
 /** [themeMode]: 0 = ikuti sistem, 1 = terang, 2 = gelap. */
 @Composable
-fun SenzaTheme(themeMode: Int, content: @Composable () -> Unit) {
-    val dark = when (themeMode) {
+fun SenzaTheme(themeMode: Int, uiStyle: Int = 0, content: @Composable () -> Unit) {
+    val style = UiStyle.from(uiStyle)
+    val dark = if (style == UiStyle.CYBER) true else when (themeMode) {
         1 -> false
         2 -> true
         else -> isSystemInDarkTheme()
     }
-    val p = if (dark) DarkPalette else LightPalette
+    val p = paletteFor(style, dark)
+    // Ikon status bar/navigasi mengikuti terang/gelap tema yang dipilih (bukan hanya tema sistem).
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val w = (view.context as? Activity)?.window
+            if (w != null) {
+                val c = WindowCompat.getInsetsController(w, view)
+                c.isAppearanceLightStatusBars = !dark
+                c.isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     val scheme = if (dark) darkColorScheme(
         primary = p.accent, onPrimary = Color.White, background = p.bgTop, surface = p.glassFill,
         onBackground = p.text, onSurface = p.text, error = p.bad
@@ -98,7 +115,7 @@ fun SenzaTheme(themeMode: Int, content: @Composable () -> Unit) {
     // Ukuran font sistem dibatasi maksimal 1.0x supaya tata letak tetap rapi dan konsisten.
     val d = LocalDensity.current
     val fixed = Density(d.density, fontScale = d.fontScale.coerceAtMost(1f))
-    CompositionLocalProvider(LocalDensity provides fixed, LocalGlass provides p) {
+    CompositionLocalProvider(LocalDensity provides fixed, LocalGlass provides p, LocalStyleSpec provides specFor(style)) {
         MaterialTheme(colorScheme = scheme) {
             // Material3 memberi jarak antar huruf (0.5sp) pada teks bawaan; dinolkan agar teks tidak renggang.
             ProvideTextStyle(TextStyle(letterSpacing = 0.sp), content)

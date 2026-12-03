@@ -32,6 +32,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.SolidColor
+import com.senzaproject.senzatools.ui.theme.GlassPalette
+import com.senzaproject.senzatools.ui.theme.LocalStyleSpec
+import com.senzaproject.senzatools.ui.theme.UiStyle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -106,8 +110,9 @@ fun GlassBackground(content: @Composable BoxScope.() -> Unit) {
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(g.bgTop)) {
-        val img = bmp
+    val spec = LocalStyleSpec.current
+    val img = bmp
+    Box(Modifier.fillMaxSize().then(if (img != null) Modifier.background(g.bgTop) else Modifier.styleBackground(g, spec.style))) {
         if (img != null) {
             Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background((if (g.dark) Color.Black else Color.White).copy(alpha = prefs.wallpaperDim / 100f)))
@@ -191,14 +196,26 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val g = LocalGlass.current
-    val cardAlpha = LocalCardAlpha.current
-    val shape = RoundedCornerShape(14.dp)
+    val spec = LocalStyleSpec.current
+    val cardAlpha = minOf(LocalCardAlpha.current, spec.cardAlpha)
+    val shape = spec.cardShape()
+    val rim: Brush = when (spec.style) {
+        UiStyle.CYBER -> Brush.linearGradient(listOf(g.accent.copy(alpha = if (strong) 0.95f else 0.7f), g.accent2.copy(alpha = if (strong) 0.95f else 0.7f)))
+        UiStyle.LIQUID -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), g.borderLo, Color.White.copy(alpha = 0.3f)))
+        UiStyle.SOFT -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.35f), g.borderLo.copy(alpha = 0.6f)))
+        UiStyle.DEFAULT -> SolidColor(if (strong) g.borderHi else g.borderLo)
+    }
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
             .background((if (strong) g.glassFillStrong else g.glassFill).copy(alpha = cardAlpha))
-            .border(1.dp, if (strong) g.borderHi else g.borderLo, shape)
+            .then(
+                if (spec.shine > 0f) Modifier.drawBehind {
+                    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = spec.shine), Color.Transparent), endY = size.height * 0.55f))
+                } else Modifier
+            )
+            .border(if (spec.cyber && strong) 1.5.dp else 1.dp, rim, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -218,16 +235,22 @@ fun GlassButton(
 
 ) {
     val g = LocalGlass.current
-    val shape = RoundedCornerShape(10.dp)
+    val spec = LocalStyleSpec.current
+    val shape = spec.buttonShape()
     val bg = when {
         danger -> g.bad.copy(alpha = 0.14f)
-        primary -> g.accent
+        primary -> if (spec.cyber) g.accent.copy(alpha = 0.16f) else g.accent
         else -> g.glassFillStrong
     }
     val fg = when {
         danger -> g.bad
-        primary -> Color.White
+        primary -> if (spec.cyber) g.accent else Color.White
         else -> g.text
+    }
+    val borderColor = when {
+        primary && spec.cyber -> g.accent
+        primary -> Color.Transparent
+        else -> g.borderHi
     }
     Row(
         modifier
@@ -235,7 +258,12 @@ fun GlassButton(
             .alpha(if (enabled) 1f else 0.45f)
             .clip(shape)
             .background(bg)
-            .border(1.dp, if (primary) Color.Transparent else g.borderHi, shape)
+            .then(
+                if (primary && !danger && spec.style == UiStyle.LIQUID)
+                    Modifier.background(Brush.linearGradient(listOf(g.accent, g.accent2)))
+                else Modifier
+            )
+            .border(1.dp, borderColor, shape)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
@@ -252,16 +280,18 @@ fun GlassButton(
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     val g = LocalGlass.current
-    val shape = RoundedCornerShape(50)
+    val spec = LocalStyleSpec.current
+    val shape = spec.chipShape()
+    val neon = spec.cyber && selected
     Box(
         Modifier
             .clip(shape)
-            .background(if (selected) g.accent else g.glassFillStrong)
-            .border(1.dp, if (selected) Color.Transparent else g.borderLo, shape)
+            .background(if (neon) g.accent.copy(alpha = 0.18f) else if (selected) g.accent else g.glassFillStrong)
+            .border(1.dp, if (neon) g.accent else if (selected) Color.Transparent else g.borderLo, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Text(tr(text), color = if (selected) Color.White else g.text, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+        Text(tr(text), color = if (neon) g.accent else if (selected) Color.White else g.text, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
     }
 }
 
@@ -559,4 +589,40 @@ fun ErrorCard(message: String) {
             Body(message, Modifier.weight(1f))
         }
     }
+}
+
+
+// ------------------------------------------------------------------ Latar per gaya
+
+/** Latar bergaya: gradasi + blob cahaya (kaca) atau kisi neon (Cyber). Default tetap warna solid. */
+fun Modifier.styleBackground(g: GlassPalette, style: UiStyle): Modifier = when (style) {
+    UiStyle.DEFAULT -> this.background(g.bgTop)
+    UiStyle.LIQUID, UiStyle.SOFT -> this
+        .background(Brush.verticalGradient(listOf(g.bgTop, g.bgBottom)))
+        .drawBehind {
+            val a = if (style == UiStyle.LIQUID) (if (g.dark) 0.50f else 0.55f) else (if (g.dark) 0.30f else 0.50f)
+            val r = size.width * 0.85f
+            fun blob(c: Color, cx: Float, cy: Float) {
+                val center = Offset(size.width * cx, size.height * cy)
+                drawCircle(Brush.radialGradient(listOf(c.copy(alpha = a), Color.Transparent), center = center, radius = r), radius = r, center = center)
+            }
+            blob(g.blob1, 0.10f, 0.10f)
+            blob(g.blob2, 0.95f, 0.45f)
+            blob(g.blob3, 0.20f, 0.92f)
+        }
+    UiStyle.CYBER -> this
+        .background(Brush.verticalGradient(listOf(g.bgTop, g.bgBottom)))
+        .drawBehind {
+            val step = 36.dp.toPx()
+            val line = g.accent.copy(alpha = 0.05f)
+            var x = 0f
+            while (x < size.width) { drawLine(line, Offset(x, 0f), Offset(x, size.height), 1f); x += step }
+            var y = 0f
+            while (y < size.height) { drawLine(line, Offset(0f, y), Offset(size.width, y), 1f); y += step }
+            val r = size.width * 0.9f
+            val c1 = Offset(0f, 0f)
+            drawCircle(Brush.radialGradient(listOf(g.blob1.copy(alpha = 0.14f), Color.Transparent), center = c1, radius = r), radius = r, center = c1)
+            val c2 = Offset(size.width, size.height)
+            drawCircle(Brush.radialGradient(listOf(g.blob2.copy(alpha = 0.14f), Color.Transparent), center = c2, radius = r), radius = r, center = c2)
+        }
 }

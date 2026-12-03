@@ -24,13 +24,15 @@ import androidx.compose.ui.unit.sp
 import com.senzaproject.senzatools.i18n.tr
 import com.senzaproject.senzatools.navigation.Dest
 import com.senzaproject.senzatools.ui.theme.LocalGlass
+import com.senzaproject.senzatools.ui.theme.LocalStyleSpec
 
 /** Bar navigasi bawah yang datar: latar solid, garis tipis di atas, ikon 20dp, label 10sp. */
 @Composable
 fun BottomNavBar(current: Dest, onSelect: (Dest) -> Unit, modifier: Modifier = Modifier) {
     val g = LocalGlass.current
-    Column(modifier.fillMaxWidth().background(g.glassFill)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(g.borderLo))
+    val spec = LocalStyleSpec.current
+    Column(modifier.fillMaxWidth().background(g.glassFill.copy(alpha = if (spec.glass) 0.88f else 1f))) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(if (spec.cyber) g.accent.copy(alpha = 0.6f) else g.borderLo))
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween

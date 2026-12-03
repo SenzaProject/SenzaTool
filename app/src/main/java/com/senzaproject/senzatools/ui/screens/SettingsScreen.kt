@@ -58,6 +58,14 @@ fun SettingsScreen(s: ServiceLocator, onBack: () -> Unit = {}) {
             GlassButton(Lang.displayName(), { showLang = true }, Modifier.fillMaxWidth())
             Caption("Tema")
             ChipRow(listOf("Ikuti sistem", "Terang", "Gelap"), s.uiPrefs.themeMode) { s.uiPrefs.setThemeMode(it) }
+            if (s.uiPrefs.uiStyle == com.senzaproject.senzatools.ui.theme.UiStyle.CYBER.ordinal) Caption("Gaya Cyber selalu memakai tema gelap.")
+        }
+
+        GlassCard {
+            Heading("Custom UI")
+            Caption("Gaya tampilan")
+            ChipRow(com.senzaproject.senzatools.ui.theme.UiStyle.values().map { it.label }, s.uiPrefs.uiStyle) { s.uiPrefs.setUiStyle(it) }
+            Caption(com.senzaproject.senzatools.ui.theme.UiStyle.from(s.uiPrefs.uiStyle).desc)
         }
         if (showLang) LanguageDialog { showLang = false }
 

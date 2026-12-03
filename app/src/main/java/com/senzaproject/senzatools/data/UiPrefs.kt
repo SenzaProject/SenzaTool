@@ -24,6 +24,16 @@ class UiPrefs(ctx: Context) {
     var reducedEffects by mutableStateOf(prefs.getBoolean("reduced", false))
         private set
 
+    /** Gaya tampilan (Custom UI): 0 Default, 1 Liquid Glass, 2 Soft Liquid Glass, 3 Cyber. */
+    var uiStyle by mutableStateOf(prefs.getInt("style", 0))
+        private set
+
+    @JvmName("applyUiStyle")
+    fun setUiStyle(v: Int) {
+        uiStyle = v
+        prefs.edit().putInt("style", v).apply()
+    }
+
     /** Geser kiri/kanan untuk pindah antar menu utama. */
     var swipeNav by mutableStateOf(prefs.getBoolean("swipe", true))
         private set

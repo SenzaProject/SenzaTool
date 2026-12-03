@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
         services.kernel.confirmStableLater()
         setContent {
             CompositionLocalProvider(LocalServices provides services) {
-                SenzaTheme(services.uiPrefs.themeMode) {
+                SenzaTheme(services.uiPrefs.themeMode, services.uiPrefs.uiStyle) {
                     SenzaRoot(services)
                 }
             }
