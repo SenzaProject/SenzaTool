@@ -51,6 +51,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.senzaproject.senzatools.i18n.tr
+import com.senzaproject.senzatools.ui.theme.LocalGlass
+import com.senzaproject.senzatools.ui.theme.LocalStyleSpec
+import com.senzaproject.senzatools.ui.theme.UiStyle
 
 /**
  * Tombol "liquid glass" (kaca cair):
@@ -71,15 +74,18 @@ fun LiquidGlassButton(
     danger: Boolean = false,
     enabled: Boolean = true,
     cornerRadius: Dp = 28.dp,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    minHeight: Dp = 46.dp
 ) {
+    val g = LocalGlass.current
+    val soft = LocalStyleSpec.current.style == UiStyle.SOFT
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     var touch by remember { mutableStateOf(Offset.Zero) }
 
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = spring(dampingRatio = if (soft) Spring.DampingRatioLowBouncy else Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "lgScale"
     )
     val squash by animateFloatAsState(
@@ -89,17 +95,22 @@ fun LiquidGlassButton(
     )
     val glow by animateFloatAsState(if (pressed) 1f else 0f, tween(220), label = "lgGlow")
 
+    // Warna mengikuti tema: tombol biasa = kaca putih (terang) / kaca gelap (gelap); utama/bahaya = kaca berwarna.
     val tint = when {
-        danger -> Color(0xFFFF5470)
-        primary -> Color(0xFF4FC3FF)
-        else -> Color(0xFFFFFFFF)
+        danger -> g.bad
+        primary -> g.accent
+        else -> if (g.dark) Color(0xFFFFFFFF) else Color(0xFFFFFFFF)
     }
     val tint2 = when {
         danger -> Color(0xFFFF8A5B)
-        primary -> Color(0xFF8B7BFF)
-        else -> Color(0xFFBFD3FF)
+        primary -> g.accent2
+        else -> if (g.dark) Color(0xFFBFD3FF) else Color(0xFFD9E2FF)
     }
-    val bodyAlpha = if (primary || danger) 0.55f else 0.20f
+    val bodyAlpha = when {
+        primary || danger -> if (soft) 0.78f else 0.90f
+        else -> if (g.dark) 0.16f else if (soft) 0.62f else 0.50f
+    }
+    val fg = if (primary || danger) Color.White else g.text
     val shape = RoundedCornerShape(cornerRadius)
 
     Box(
@@ -194,13 +205,13 @@ fun LiquidGlassButton(
                     onTap = { onClick() }
                 )
             }
-            .defaultMinSize(minHeight = 46.dp)
+            .defaultMinSize(minHeight = minHeight)
             .padding(horizontal = 16.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
             }
             BasicText(
@@ -208,11 +219,11 @@ fun LiquidGlassButton(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = TextStyle(
-                    color = Color.White,
+                    color = fg,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
-                    shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 4f)
+                    shadow = if (primary || danger) Shadow(Color.Black.copy(alpha = 0.30f), Offset(0f, 1f), 4f) else null
                 )
             )
         }

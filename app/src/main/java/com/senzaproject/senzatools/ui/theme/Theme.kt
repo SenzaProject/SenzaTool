@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Palet Liquid Glass. Teks selalu memiliki kontras tinggi terhadap permukaan kaca di mode terang maupun gelap. */
@@ -81,6 +82,8 @@ val LightPalette = GlassPalette(
 
 val LocalGlass = staticCompositionLocalOf { DarkPalette }
 val LocalReducedEffects = staticCompositionLocalOf { false }
+/** Tinggi bar navigasi melayang di bawah layar; konten yang bisa digulir memberi ruang sebesar ini. */
+val LocalNavInset = staticCompositionLocalOf { 0.dp }
 /** Opasitas kartu; sedikit transparan bila ada wallpaper supaya gambarnya tetap terlihat. */
 val LocalCardAlpha = staticCompositionLocalOf { 1f }
 /** [themeMode]: 0 = ikuti sistem, 1 = terang, 2 = gelap. */

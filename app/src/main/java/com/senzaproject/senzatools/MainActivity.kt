@@ -34,6 +34,15 @@ import com.senzaproject.senzatools.navigation.Dest
 import com.senzaproject.senzatools.ui.AnalyzerViewModel
 import com.senzaproject.senzatools.ui.VmFactory
 import com.senzaproject.senzatools.ui.components.BottomNavBar
+import com.senzaproject.senzatools.ui.components.FloatingNavBar
+import com.senzaproject.senzatools.ui.components.recordInto
+import com.senzaproject.senzatools.ui.theme.LocalNavInset
+import com.senzaproject.senzatools.ui.theme.LocalStyleSpec
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.senzaproject.senzatools.ui.components.GlassBackground
 import com.senzaproject.senzatools.ui.screens.AdvancedScreen
 import com.senzaproject.senzatools.ui.screens.AnalyzerScreen
@@ -89,34 +98,56 @@ private fun SenzaRoot(s: ServiceLocator) {
         }
     }
 
-    GlassBackground {
-        Column(Modifier.fillMaxSize()) {
-            // Settings adalah layar sub (dibuka dari Home), jadi bar navigasi disembunyikan di sana.
-            Box(Modifier.weight(1f).fillMaxWidth().then(if (dest == Dest.SETTINGS) Modifier.navigationBarsPadding() else Modifier)) {
-                if (dest == Dest.SETTINGS) {
-                    SettingsScreen(s) { current = Dest.HOME.name }
-                } else {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                        userScrollEnabled = s.uiPrefs.swipeNav,
-                        key = { pages[it].name }
-                    ) { page ->
-                        when (pages[page]) {
-                            Dest.HOME -> HomeScreen(s) { current = it.name }
-                            Dest.DEVICE -> DeviceScreen(s)
-                            Dest.ANALYZER -> AnalyzerScreen(s, analyzerVm)
-                            Dest.TOOLS -> ToolsScreen(s)
-                            Dest.ADVANCED -> AdvancedScreen(s)
-                            Dest.TOOLKIT -> UtilitiesScreen(s)
-                            else -> Unit
+    val glass = LocalStyleSpec.current.glass
+    // Isi layar direkam ke layer ini supaya bar navigasi liquid glass bisa mem-blur & membiaskannya.
+    val backdrop = rememberGraphicsLayer()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val showNav = dest != Dest.SETTINGS
+    // Bar melayang (tinggi 64dp + jarak 10dp atas/bawah + area gestur sistem); konten diberi ruang sebesar itu.
+    val navInset = if (glass && showNav) 84.dp + navBottom else 0.dp
+
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().then(if (glass) Modifier.recordInto(backdrop) else Modifier)) {
+            GlassBackground {
+                CompositionLocalProvider(LocalNavInset provides navInset) {
+                    Column(Modifier.fillMaxSize()) {
+                        // Settings adalah layar sub (dibuka dari Home), jadi bar navigasi disembunyikan di sana.
+                        Box(Modifier.weight(1f).fillMaxWidth().then(if (dest == Dest.SETTINGS) Modifier.navigationBarsPadding() else Modifier)) {
+                            if (dest == Dest.SETTINGS) {
+                                SettingsScreen(s) { current = Dest.HOME.name }
+                            } else {
+                                HorizontalPager(
+                                    state = pagerState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    userScrollEnabled = s.uiPrefs.swipeNav,
+                                    key = { pages[it].name }
+                                ) { page ->
+                                    when (pages[page]) {
+                                        Dest.HOME -> HomeScreen(s) { current = it.name }
+                                        Dest.DEVICE -> DeviceScreen(s)
+                                        Dest.ANALYZER -> AnalyzerScreen(s, analyzerVm)
+                                        Dest.TOOLS -> ToolsScreen(s)
+                                        Dest.ADVANCED -> AdvancedScreen(s)
+                                        Dest.TOOLKIT -> UtilitiesScreen(s)
+                                        else -> Unit
+                                    }
+                                }
+                            }
                         }
+                        if (!glass && showNav) BottomNavBar(pages[pagerState.targetPage.coerceIn(0, pages.lastIndex)], { current = it.name })
                     }
                 }
+                // Menu daya: selalu tampil di kanan atas, di semua layar.
+                PowerButton(s, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp))
             }
-            if (dest != Dest.SETTINGS) BottomNavBar(pages[pagerState.targetPage.coerceIn(0, pages.lastIndex)], { current = it.name })
         }
-        // Menu daya: selalu tampil di kanan atas, di semua layar.
-        PowerButton(s, Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp))
+        if (glass && showNav) {
+            FloatingNavBar(
+                pages[pagerState.targetPage.coerceIn(0, pages.lastIndex)],
+                { current = it.name },
+                Modifier.align(Alignment.BottomCenter),
+                backdrop
+            )
+        }
     }
 }

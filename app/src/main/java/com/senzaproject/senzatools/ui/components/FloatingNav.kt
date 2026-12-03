@@ -4,7 +4,9 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +14,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import com.senzaproject.senzatools.ui.theme.LocalStyleSpec
+import com.senzaproject.senzatools.ui.theme.UiStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,7 +106,7 @@ fun FloatingNavBar(
     backdrop: GraphicsLayer? = null
 ) {
     if (backdrop == null || LocalReducedEffects.current) FlatNavBar(current, onSelect, modifier)
-    else LiquidNavBar(current, onSelect, backdrop, modifier)
+    else LiquidNavBar(current, onSelect, backdrop, LocalStyleSpec.current.style == UiStyle.SOFT, modifier)
 }
 
 // ---------------------------------------------------------------------------------- Shader
@@ -144,14 +152,15 @@ half4 main(float2 fc) {
 private class LensShader {
     private val shader = RuntimeShader(LENS_AGSL)
 
-    fun effect(w: Float, h: Float): RenderEffect {
+    /** [soft] = Soft Liquid Glass: pembiasan dan fringe warna jauh lebih halus daripada Liquid Glass. */
+    fun effect(w: Float, h: Float, soft: Boolean): RenderEffect {
         val m = minOf(w, h)
         shader.setFloatUniform("size", w, h)
         shader.setFloatUniform("radius", m / 2f)
         shader.setFloatUniform("edge", m * 0.30f)
-        shader.setFloatUniform("strength", m * 0.20f)
-        shader.setFloatUniform("dispersion", 0.22f)
-        shader.setFloatUniform("mag", 1.06f)
+        shader.setFloatUniform("strength", m * (if (soft) 0.10f else 0.22f))
+        shader.setFloatUniform("dispersion", if (soft) 0.04f else 0.24f)
+        shader.setFloatUniform("mag", if (soft) 1.03f else 1.07f)
         return android.graphics.RenderEffect
             .createRuntimeShaderEffect(shader, "content")
             .asComposeRenderEffect()
@@ -160,20 +169,27 @@ private class LensShader {
 
 // ---------------------------------------------------------------------------------- Bar liquid glass
 
+/**
+ * Susunan seperti app Foto iOS 27: lingkaran kaca di kiri (Home), pil kaca berisi menu dengan lensa yang
+ * mengikuti jari di tengah, dan lingkaran kaca di kanan (Settings).
+ */
 @android.annotation.SuppressLint("NewApi")
 @Composable
 private fun LiquidNavBar(
     current: Dest,
     onSelect: (Dest) -> Unit,
     backdrop: GraphicsLayer,
+    soft: Boolean,
     modifier: Modifier
 ) {
     val g = LocalGlass.current
     val density = LocalDensity.current
-    val items = Dest.inNav
+    val items = remember { Dest.inNav.filter { it != Dest.HOME }.toTypedArray() }
     val n = items.size
     val scope = rememberCoroutineScope()
     val barShape = RoundedCornerShape(BarHeight / 2)
+    val selIdx = items.indexOf(current)
+    val restA by animateFloatAsState(if (selIdx >= 0) 1f else 0f, tween(220), label = "pillRest")
 
     var barRoot by remember { mutableStateOf(Offset.Zero) }
     var barSize by remember { mutableStateOf(IntSize.Zero) }
@@ -198,147 +214,229 @@ private fun LiquidNavBar(
 
     LaunchedEffect(current, itemW) {
         if (itemW <= 0f || dragging) return@LaunchedEffect
-        val target = cxFor(items.indexOf(current).coerceAtLeast(0))
+        val target = cxFor(selIdx.coerceAtLeast(0))
         if (!placed) { lensCx.snapTo(target); placed = true }
-        else lensCx.animateTo(target, spring(dampingRatio = 0.72f, stiffness = 380f))
+        else if (selIdx >= 0) lensCx.animateTo(target, spring(dampingRatio = 0.72f, stiffness = 380f))
     }
 
-    val barTint = if (g.dark) Color(0x8C12183A) else Color(0x8CFFFFFF)
+    val barTint = glassTint(g.dark, soft)
     val lensVeil = if (g.dark) Color(0x2EFFFFFF) else Color(0x80FFFFFF)
-    val blurPx = with(density) { 12.dp.toPx() }
+    val blurPx = with(density) { (if (soft) 20.dp else 12.dp).toPx() }
 
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(BarHeight)
-                .onGloballyPositioned { barRoot = it.positionInRoot(); barSize = it.size }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // 1) kaca bar: backdrop yang diburamkan
+            GlassCircle(Dest.HOME.icon, tr(Dest.HOME.label), current == Dest.HOME, backdrop, soft) { onSelect(Dest.HOME) }
+
             Box(
                 Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        shape = barShape
-                        clip = true
-                        renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
-                    }
-                    .drawBehind { translate(-barRoot.x, -barRoot.y) { drawLayer(backdrop) } }
-            )
-            // 2) tint + tepi
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(barTint, barShape)
-                    .border(
-                        1.dp,
-                        Brush.linearGradient(listOf(Color.White.copy(0.95f), Color.White.copy(0.25f), Color.White.copy(0.6f))),
-                        barShape
-                    )
-            )
-            if (itemW > 0f) {
-                // 3) pil abu saat diam (item terpilih)
-                Box(
-                    Modifier
-                        .offset { IntOffset((lensCx.value - pillW / 2f).roundToInt(), ((barH - pillH) / 2f).roundToInt()) }
-                        .size(with(density) { pillW.toDp() }, with(density) { pillH.toDp() })
-                        .graphicsLayer { alpha = 1f - active.value }
-                        .background(g.text.copy(alpha = 0.10f), RoundedCornerShape(50))
-                )
-                // 4) ikon + label (warna normal, item terpilih beraksen)
-                NavItemsRow(items, current, g.text, g.accent, Modifier.fillMaxSize().padding(BarPad))
-                // 5) lensa
-                val lensWdp = with(density) { lensW.toDp() }
-                val lensHdp = with(density) { lensH.toDp() }
-                Box(
-                    Modifier
-                        .offset { IntOffset((lensCx.value - lensW / 2f).roundToInt(), ((barH - lensH) / 2f).roundToInt()) }
-                        .size(lensWdp, lensHdp)
-                        .graphicsLayer {
-                            val a = active.value
-                            val stretch = (abs(lensCx.velocity) / 6000f).coerceAtMost(0.10f)
-                            scaleX = (sx0 + (1f - sx0) * a) * (1f + stretch)
-                            scaleY = (sy0 + (1f - sy0) * a) * (1f - stretch * 0.5f)
-                            alpha = (a * 1.6f).coerceAtMost(1f)
-                        }
-                        .drawBehind {
-                            // bayangan lembut di bawah lensa
-                            val a = active.value
-                            val cr = size.minDimension / 2f
-                            for (i in 0..5) {
-                                val grow = i * 2.dp.toPx()
-                                drawRoundRect(
-                                    Color.Black.copy(alpha = 0.022f * a),
-                                    topLeft = Offset(-grow, 5.dp.toPx() - grow),
-                                    size = Size(size.width + 2 * grow, size.height + 2 * grow),
-                                    cornerRadius = CornerRadius(cr + grow)
-                                )
-                            }
-                        }
-                ) {
-                    // lensa yang membiaskan: backdrop + veil + salinan item beraksen
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                shape = RoundedCornerShape(50)
-                                clip = true
-                                renderEffect = shader?.effect(size.width, size.height)
-                            }
-                            .drawBehind {
-                                val lx = barRoot.x + lensCx.value - lensW / 2f
-                                val ly = barRoot.y + (barH - lensH) / 2f
-                                translate(-lx, -ly) { drawLayer(backdrop) }
-                                drawRect(lensVeil)
-                            }
-                    ) {
-                        NavItemsRow(
-                            items, null, g.accent, g.accent,
-                            Modifier
-                                .layout { m, c ->
-                                    val p = m.measure(
-                                        Constraints.fixed((barSize.width - 2 * padPx).roundToInt(), (barH - 2 * padPx).roundToInt())
-                                    )
-                                    layout(c.maxWidth, c.maxHeight) {
-                                        p.place(
-                                            (padPx - (lensCx.value - lensW / 2f)).roundToInt(),
-                                            (padPx - (barH - lensH) / 2f).roundToInt()
-                                        )
-                                    }
-                                }
-                        )
-                    }
-                    // kilau + tepi spekuler (tidak ikut dibiaskan)
-                    Box(Modifier.fillMaxSize().drawBehind { drawLensRim() })
-                }
-                // 6) gestur: tap = pilih, geser = lensa mengikuti jari
+                    .weight(1f)
+                    .height(BarHeight)
+                    .onGloballyPositioned { barRoot = it.positionInRoot(); barSize = it.size }
+            ) {
+                // 1) kaca pil: backdrop yang diburamkan
                 Box(
                     Modifier
                         .matchParentSize()
-                        .pointerInput(itemW) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                dragging = true
-                                fun idxAt(x: Float) = ((x - padPx) / itemW).toInt().coerceIn(0, n - 1)
-                                scope.launch { active.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f)) }
-                                scope.launch { lensCx.animateTo(cxFor(idxAt(down.position.x)), spring(0.75f, 380f)) }
-                                var lastX = down.position.x
-                                drag(down.id) { ch ->
-                                    lastX = ch.position.x
-                                    ch.consume()
-                                    val target = lastX.coerceIn(cxFor(0), cxFor(n - 1))
-                                    scope.launch { lensCx.animateTo(target, spring(dampingRatio = 1f, stiffness = 900f)) }
-                                }
-                                val idx = idxAt(lastX)
-                                dragging = false
-                                onSelect(items[idx])
-                                scope.launch { lensCx.animateTo(cxFor(idx), spring(0.7f, 330f)) }
-                                scope.launch { active.animateTo(0f, spring(0.8f, 300f)) }
-                            }
+                        .graphicsLayer {
+                            shape = barShape
+                            clip = true
+                            renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
                         }
+                        .drawBehind { translate(-barRoot.x, -barRoot.y) { drawLayer(backdrop) } }
                 )
+                // 2) tint + tepi
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .background(barTint, barShape)
+                        .border(1.dp, glassRim(), barShape)
+                )
+                if (itemW > 0f) {
+                    // 3) pil abu saat diam (item terpilih)
+                    Box(
+                        Modifier
+                            .offset { IntOffset((lensCx.value - pillW / 2f).roundToInt(), ((barH - pillH) / 2f).roundToInt()) }
+                            .size(with(density) { pillW.toDp() }, with(density) { pillH.toDp() })
+                            .graphicsLayer { alpha = (1f - active.value) * restA }
+                            .background(g.text.copy(alpha = 0.10f), RoundedCornerShape(50))
+                    )
+                    // 4) ikon + label (item terpilih beraksen)
+                    NavItemsRow(items, current, g.text, g.accent, Modifier.fillMaxSize().padding(BarPad))
+                    // 5) lensa
+                    val lensWdp = with(density) { lensW.toDp() }
+                    val lensHdp = with(density) { lensH.toDp() }
+                    Box(
+                        Modifier
+                            .offset { IntOffset((lensCx.value - lensW / 2f).roundToInt(), ((barH - lensH) / 2f).roundToInt()) }
+                            .size(lensWdp, lensHdp)
+                            .graphicsLayer {
+                                val a = active.value
+                                val stretch = (abs(lensCx.velocity) / 6000f).coerceAtMost(0.10f)
+                                scaleX = (sx0 + (1f - sx0) * a) * (1f + stretch)
+                                scaleY = (sy0 + (1f - sy0) * a) * (1f - stretch * 0.5f)
+                                alpha = (a * 1.6f).coerceAtMost(1f)
+                            }
+                            .drawBehind {
+                                // bayangan lembut di bawah lensa
+                                val a = active.value
+                                val cr = size.minDimension / 2f
+                                for (i in 0..5) {
+                                    val grow = i * 2.dp.toPx()
+                                    drawRoundRect(
+                                        Color.Black.copy(alpha = 0.022f * a),
+                                        topLeft = Offset(-grow, 5.dp.toPx() - grow),
+                                        size = Size(size.width + 2 * grow, size.height + 2 * grow),
+                                        cornerRadius = CornerRadius(cr + grow)
+                                    )
+                                }
+                            }
+                    ) {
+                        // lensa yang membiaskan: backdrop + veil + salinan item beraksen
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    shape = RoundedCornerShape(50)
+                                    clip = true
+                                    renderEffect = shader?.effect(size.width, size.height, soft)
+                                }
+                                .drawBehind {
+                                    val lx = barRoot.x + lensCx.value - lensW / 2f
+                                    val ly = barRoot.y + (barH - lensH) / 2f
+                                    translate(-lx, -ly) { drawLayer(backdrop) }
+                                    drawRect(lensVeil)
+                                }
+                        ) {
+                            NavItemsRow(
+                                items, null, g.accent, g.accent,
+                                Modifier
+                                    .layout { m, c ->
+                                        val p = m.measure(
+                                            Constraints.fixed((barSize.width - 2 * padPx).roundToInt(), (barH - 2 * padPx).roundToInt())
+                                        )
+                                        layout(c.maxWidth, c.maxHeight) {
+                                            p.place(
+                                                (padPx - (lensCx.value - lensW / 2f)).roundToInt(),
+                                                (padPx - (barH - lensH) / 2f).roundToInt()
+                                            )
+                                        }
+                                    }
+                            )
+                        }
+                        // kilau + tepi spekuler (tidak ikut dibiaskan)
+                        Box(Modifier.fillMaxSize().drawBehind { drawLensRim() })
+                    }
+                    // 6) gestur: tap = pilih, geser = lensa mengikuti jari
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .pointerInput(itemW) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
+                                    dragging = true
+                                    fun idxAt(x: Float) = ((x - padPx) / itemW).toInt().coerceIn(0, n - 1)
+                                    scope.launch { active.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 420f)) }
+                                    scope.launch { lensCx.animateTo(cxFor(idxAt(down.position.x)), spring(0.75f, 380f)) }
+                                    var lastX = down.position.x
+                                    drag(down.id) { ch ->
+                                        lastX = ch.position.x
+                                        ch.consume()
+                                        val target = lastX.coerceIn(cxFor(0), cxFor(n - 1))
+                                        scope.launch { lensCx.animateTo(target, spring(dampingRatio = 1f, stiffness = 900f)) }
+                                    }
+                                    val idx = idxAt(lastX)
+                                    dragging = false
+                                    onSelect(items[idx])
+                                    scope.launch { lensCx.animateTo(cxFor(idx), spring(0.7f, 330f)) }
+                                    scope.launch { active.animateTo(0f, spring(0.8f, 300f)) }
+                                }
+                            }
+                    )
+                }
             }
+
+            GlassCircle(Dest.SETTINGS.icon, tr(Dest.SETTINGS.label), false, backdrop, soft) { onSelect(Dest.SETTINGS) }
         }
+    }
+}
+
+private fun glassTint(dark: Boolean, soft: Boolean): Color = when {
+    dark && soft -> Color(0xA612183A)
+    dark -> Color(0x8C12183A)
+    soft -> Color(0xB3FFFFFF)
+    else -> Color(0x8CFFFFFF)
+}
+
+private fun glassRim(): Brush =
+    Brush.linearGradient(listOf(Color.White.copy(0.95f), Color.White.copy(0.25f), Color.White.copy(0.6f)))
+
+/** Tombol bulat kaca (kiri/kanan bar). Saat ditekan: membesar dengan pegas dan membiaskan isi di belakangnya. */
+@android.annotation.SuppressLint("NewApi")
+@Composable
+private fun GlassCircle(
+    icon: ImageVector,
+    desc: String,
+    selected: Boolean,
+    backdrop: GraphicsLayer,
+    soft: Boolean,
+    onClick: () -> Unit
+) {
+    val g = LocalGlass.current
+    val density = LocalDensity.current
+    val inter = remember { MutableInteractionSource() }
+    val pressed by inter.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 1.14f else 1f, spring(dampingRatio = 0.55f, stiffness = 450f), label = "circleScale")
+    val press by animateFloatAsState(if (pressed) 1f else 0f, tween(160), label = "circlePress")
+    var root by remember { mutableStateOf(Offset.Zero) }
+    val shader = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LensShader() else null }
+    val blurPx = with(density) { (if (soft) 20.dp else 12.dp).toPx() }
+    val veil = if (g.dark) Color(0x2EFFFFFF) else Color(0x80FFFFFF)
+
+    Box(
+        Modifier
+            .size(BarHeight)
+            .onGloballyPositioned { root = it.positionInRoot() }
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = inter, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    shape = CircleShape
+                    clip = true
+                    renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
+                }
+                .drawBehind { translate(-root.x, -root.y) { drawLayer(backdrop) } }
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(glassTint(g.dark, soft), CircleShape)
+                .border(1.dp, glassRim(), CircleShape)
+        )
+        // pembiasan saat ditekan
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    shape = CircleShape
+                    clip = true
+                    alpha = press
+                    renderEffect = shader?.effect(size.width, size.height, soft)
+                }
+                .drawBehind {
+                    translate(-root.x, -root.y) { drawLayer(backdrop) }
+                    drawRect(veil)
+                }
+        )
+        Box(Modifier.matchParentSize().graphicsLayer { alpha = press }.drawBehind { drawLensRim() })
+        Icon(icon, desc, tint = if (selected) g.accent else g.text, modifier = Modifier.size(26.dp))
     }
 }
 

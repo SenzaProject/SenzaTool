@@ -61,18 +61,24 @@ class UiPrefs(ctx: Context) {
         prefs.edit().putInt("wp_dim", wallpaperDim).apply()
     }
 
-    /** Salin gambar pilihan galeri ke penyimpanan app (diperkecil, rotasi EXIF diterapkan). */
-    suspend fun setWallpaper(uri: Uri): Boolean {
-        val ok = withContext(Dispatchers.IO) {
-            try {
-                val cr = app.contentResolver
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return@withContext false
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext false
-                var sample = 1
-                while (max(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
-                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                var bmp: Bitmap = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return@withContext false
+    /** Baca gambar dari [uri], diperkecil (sisi terpanjang <= 2048) dan rotasi EXIF diterapkan. */
+    private fun decodeForWallpaper(uri: Uri): Bitmap? {
+        val cr = app.contentResolver
+        // CATATAN: dengan inJustDecodeBounds=true, decodeStream SELALU mengembalikan null (hanya mengisi opts).
+        // Versi sebelumnya memakai hasil itu sebagai tanda gagal sehingga semua gambar dianggap tidak terbaca.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var bmp: Bitmap? = null
+        if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+            var sample = 1
+            while (max(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            bmp = try {
+                cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            } catch (_: Throwable) {
+                null
+            }
+            if (bmp != null) {
                 val orientation = try {
                     cr.openInputStream(uri)?.use {
                         android.media.ExifInterface(it).getAttributeInt(
@@ -90,11 +96,37 @@ class UiPrefs(ctx: Context) {
                     else -> {}
                 }
                 if (!m.isIdentity) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            }
+        }
+        // Cadangan (HEIC/AVIF dan format lain yang tidak dikenali BitmapFactory) lewat ImageDecoder, Android 9+.
+        if (bmp == null && android.os.Build.VERSION.SDK_INT >= 28) {
+            bmp = try {
+                android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(cr, uri)) { decoder, info, _ ->
+                    decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                    val longest = max(info.size.width, info.size.height)
+                    if (longest > 2048) {
+                        val f = 2048f / longest
+                        decoder.setTargetSize((info.size.width * f).toInt().coerceAtLeast(1), (info.size.height * f).toInt().coerceAtLeast(1))
+                    }
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        return bmp
+    }
+
+    /** Salin gambar pilihan galeri ke penyimpanan app (diperkecil, rotasi EXIF diterapkan). */
+    suspend fun setWallpaper(uri: Uri): Boolean {
+        val ok = withContext(Dispatchers.IO) {
+            try {
+                val bmp = decodeForWallpaper(uri) ?: return@withContext false
                 val tmp = File(app.filesDir, "wallpaper.tmp")
-                tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                val written = tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                if (!written) return@withContext false
                 val dst = wallpaperFile
                 if (dst.exists()) dst.delete()
-                tmp.renameTo(dst)
+                tmp.renameTo(dst) && dst.length() > 0
             } catch (_: Throwable) {
                 false
             }

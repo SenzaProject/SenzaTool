@@ -88,13 +88,25 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun FeatureTile(f: Feature, modifier: Modifier, onClick: () -> Unit) {
     val g = LocalGlass.current
-    val shape = RoundedCornerShape(14.dp)
+    val spec = com.senzaproject.senzatools.ui.theme.LocalStyleSpec.current
+    val shape = if (spec.glass) RoundedCornerShape(spec.cardRadius * 0.75f) else RoundedCornerShape(14.dp)
+    val alpha = if (spec.glass) minOf(com.senzaproject.senzatools.ui.theme.LocalCardAlpha.current, spec.cardAlpha) else 1f
     Row(
         modifier
             .heightIn(min = 60.dp)
             .clip(shape)
-            .background(g.glassFill)
-            .border(1.dp, g.borderLo, shape)
+            .background(g.glassFill.copy(alpha = alpha))
+            .then(
+                if (spec.glass) Modifier.background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = spec.shine), androidx.compose.ui.graphics.Color.Transparent))
+                ) else Modifier
+            )
+            .border(
+                1.dp,
+                if (spec.glass) androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f), androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f), androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f)))
+                else androidx.compose.ui.graphics.SolidColor(g.borderLo),
+                shape
+            )
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,

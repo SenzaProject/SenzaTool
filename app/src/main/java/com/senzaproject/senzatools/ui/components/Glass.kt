@@ -90,6 +90,9 @@ import com.senzaproject.senzatools.di.LocalServices
 import com.senzaproject.senzatools.ui.theme.LocalCardAlpha
 import com.senzaproject.senzatools.ui.theme.LocalGlass
 import com.senzaproject.senzatools.ui.theme.LocalReducedEffects
+import com.senzaproject.senzatools.ui.theme.LocalNavInset
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import kotlin.math.max
 import kotlin.math.min
 import com.senzaproject.senzatools.i18n.tr
@@ -170,7 +173,7 @@ fun ScreenScaffold(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(bottom = 16.dp),
+            .padding(bottom = 16.dp + LocalNavInset.current),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Spacer(Modifier.height(8.dp))
@@ -201,17 +204,49 @@ fun GlassCard(
     val shape = spec.cardShape()
     val rim: Brush = when (spec.style) {
         UiStyle.CYBER -> Brush.linearGradient(listOf(g.accent.copy(alpha = if (strong) 0.95f else 0.7f), g.accent2.copy(alpha = if (strong) 0.95f else 0.7f)))
-        UiStyle.LIQUID -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), g.borderLo, Color.White.copy(alpha = 0.3f)))
-        UiStyle.SOFT -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.35f), g.borderLo.copy(alpha = 0.6f)))
+        // Tepi spekuler: terang di kiri-atas, hampir hilang di tengah, menyala lagi di kanan-bawah (seperti kaca tebal).
+        UiStyle.LIQUID -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.55f)))
+        UiStyle.SOFT -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.70f), Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.40f)))
         UiStyle.DEFAULT -> SolidColor(if (strong) g.borderHi else g.borderLo)
     }
+    val glass = spec.glass
+    val fillColor = (if (strong) g.glassFillStrong else g.glassFill).copy(alpha = if (strong && glass) minOf(1f, cardAlpha + 0.14f) else cardAlpha)
     Column(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background((if (strong) g.glassFillStrong else g.glassFill).copy(alpha = cardAlpha))
             .then(
-                if (spec.shine > 0f) Modifier.drawBehind {
+                if (glass) Modifier.shadow(
+                    elevation = if (spec.style == UiStyle.LIQUID) 10.dp else 6.dp,
+                    shape = shape,
+                    ambientColor = g.accent.copy(alpha = if (spec.style == UiStyle.LIQUID) 0.22f else 0.10f),
+                    spotColor = g.accent.copy(alpha = if (spec.style == UiStyle.LIQUID) 0.30f else 0.14f)
+                ) else Modifier
+            )
+            .clip(shape)
+            .background(fillColor)
+            .then(
+                if (glass) Modifier.drawBehind {
+                    val liquid = spec.style == UiStyle.LIQUID
+                    // kilau cembung di bagian atas
+                    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = spec.shine * (if (g.dark) 0.55f else 1f)), Color.Transparent), endY = size.height * 0.55f))
+                    // cahaya terbias di dasar kartu
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(g.accent2.copy(alpha = if (liquid) 0.20f else 0.10f), Color.Transparent),
+                            center = Offset(size.width * 0.5f, size.height * 1.15f), radius = size.width * 0.75f
+                        )
+                    )
+                    // pita tepi dalam (kesan ketebalan kaca)
+                    val bw = if (liquid) 3.dp.toPx() else 2.dp.toPx()
+                    val cr = spec.cardRadius.toPx()
+                    drawRoundRect(
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = if (liquid) 0.30f else 0.18f), Color.Transparent, Color.White.copy(alpha = if (liquid) 0.16f else 0.08f))),
+                        topLeft = Offset(bw / 2f + 1.dp.toPx(), bw / 2f + 1.dp.toPx()),
+                        size = Size(size.width - bw - 2.dp.toPx(), size.height - bw - 2.dp.toPx()),
+                        cornerRadius = CornerRadius(cr - bw, cr - bw),
+                        style = Stroke(bw)
+                    )
+                } else if (spec.shine > 0f) Modifier.drawBehind {
                     drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = spec.shine), Color.Transparent), endY = size.height * 0.55f))
                 } else Modifier
             )
@@ -236,6 +271,11 @@ fun GlassButton(
 ) {
     val g = LocalGlass.current
     val spec = LocalStyleSpec.current
+    if (spec.glass) {
+        // Gaya kaca: tombol liquid glass sungguhan (pantulan cair di titik sentuh, tepi spekuler, pegas saat ditekan).
+        LiquidGlassButton(text, onClick, modifier, primary = primary, danger = danger, enabled = enabled, cornerRadius = spec.buttonRadius, icon = icon, minHeight = 40.dp)
+        return
+    }
     val shape = spec.buttonShape()
     val bg = when {
         danger -> g.bad.copy(alpha = 0.14f)
@@ -283,11 +323,24 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     val spec = LocalStyleSpec.current
     val shape = spec.chipShape()
     val neon = spec.cyber && selected
+    val glassSel = spec.glass && selected
     Box(
         Modifier
             .clip(shape)
-            .background(if (neon) g.accent.copy(alpha = 0.18f) else if (selected) g.accent else g.glassFillStrong)
-            .border(1.dp, if (neon) g.accent else if (selected) Color.Transparent else g.borderLo, shape)
+            .background(if (neon) g.accent.copy(alpha = 0.18f) else if (selected) g.accent else if (spec.glass) g.glassFillStrong.copy(alpha = 0.55f) else g.glassFillStrong)
+            .then(
+                if (glassSel) Modifier.background(Brush.linearGradient(listOf(g.accent, if (spec.style == UiStyle.LIQUID) g.accent2 else g.accent.copy(alpha = 0.82f))))
+                else Modifier
+            )
+            .border(
+                1.dp,
+                if (neon) SolidColor(g.accent)
+                else if (glassSel) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.5f)))
+                else if (selected) SolidColor(Color.Transparent)
+                else if (spec.glass) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.6f), g.borderLo.copy(alpha = 0.5f)))
+                else SolidColor(g.borderLo),
+                shape
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
@@ -600,15 +653,19 @@ fun Modifier.styleBackground(g: GlassPalette, style: UiStyle): Modifier = when (
     UiStyle.LIQUID, UiStyle.SOFT -> this
         .background(Brush.verticalGradient(listOf(g.bgTop, g.bgBottom)))
         .drawBehind {
-            val a = if (style == UiStyle.LIQUID) (if (g.dark) 0.50f else 0.55f) else (if (g.dark) 0.30f else 0.50f)
-            val r = size.width * 0.85f
-            fun blob(c: Color, cx: Float, cy: Float) {
+            val liquid = style == UiStyle.LIQUID
+            // Latar harus berwarna dan berpendar: kaca baru terlihat "cair" kalau ada sesuatu yang dibiaskan di belakangnya.
+            val a = if (liquid) (if (g.dark) 0.70f else 0.80f) else (if (g.dark) 0.45f else 0.75f)
+            val r = size.width * (if (liquid) 0.90f else 1.05f)
+            fun blob(c: Color, cx: Float, cy: Float, k: Float = 1f) {
                 val center = Offset(size.width * cx, size.height * cy)
-                drawCircle(Brush.radialGradient(listOf(c.copy(alpha = a), Color.Transparent), center = center, radius = r), radius = r, center = center)
+                drawCircle(Brush.radialGradient(listOf(c.copy(alpha = (a * k).coerceAtMost(1f)), Color.Transparent), center = center, radius = r * k), radius = r * k, center = center)
             }
-            blob(g.blob1, 0.10f, 0.10f)
-            blob(g.blob2, 0.95f, 0.45f)
-            blob(g.blob3, 0.20f, 0.92f)
+            blob(g.blob1, 0.08f, 0.08f)
+            blob(g.blob2, 0.98f, 0.38f, 0.9f)
+            blob(g.blob3, 0.18f, 0.88f)
+            blob(g.blob1, 0.92f, 0.98f, 0.7f)
+            if (liquid) blob(g.blob2, 0.45f, 0.55f, 0.45f)
         }
     UiStyle.CYBER -> this
         .background(Brush.verticalGradient(listOf(g.bgTop, g.bgBottom)))

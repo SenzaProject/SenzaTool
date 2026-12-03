@@ -11,8 +11,8 @@ import androidx.compose.ui.unit.dp
 /** Gaya tampilan (Custom UI). Urutan = nilai yang disimpan di preferensi. */
 enum class UiStyle(val label: String, val desc: String) {
     DEFAULT("Default", "Tampilan datar bawaan: kartu solid, sudut sedang."),
-    LIQUID("Liquid Glass", "Kartu kaca tembus pandang dengan kilau dan tepi bercahaya di atas latar warna berpendar."),
-    SOFT("Soft Liquid Glass", "Versi kaca yang lebih lembut: warna pastel, sudut sangat bulat, kilau tipis."),
+    LIQUID("Liquid Glass", "Kaca cair ala iOS 27: tembus pandang, tepi spekuler terang, pembiasan dan bar menu berlensa di atas latar warna berpendar."),
+    SOFT("Soft Liquid Glass", "Versi kaca yang lebih lembut: pastel, sudut sangat bulat, kaca berembun dengan pembiasan halus dan bayangan lembut."),
     CYBER("Cyber", "Gelap dengan garis neon cyan dan magenta, sudut terpotong, latar berpola kisi. Selalu memakai tema gelap.");
 
     companion object {
@@ -38,8 +38,8 @@ data class StyleSpec(
 
 fun specFor(style: UiStyle): StyleSpec = when (style) {
     UiStyle.DEFAULT -> StyleSpec(style, 14.dp, 10.dp, 1f, 0f)
-    UiStyle.LIQUID -> StyleSpec(style, 22.dp, 16.dp, 0.55f, 0.18f)
-    UiStyle.SOFT -> StyleSpec(style, 24.dp, 18.dp, 0.72f, 0.08f)
+    UiStyle.LIQUID -> StyleSpec(style, 26.dp, 22.dp, 0.46f, 0.30f)
+    UiStyle.SOFT -> StyleSpec(style, 30.dp, 24.dp, 0.68f, 0.12f)
     UiStyle.CYBER -> StyleSpec(style, 4.dp, 4.dp, 0.88f, 0f)
 }
 
@@ -56,8 +56,8 @@ private val LiquidDark = GlassPalette(
 )
 
 private val LiquidLight = GlassPalette(
-    dark = false, bgTop = Color(0xFFDDE6FF), bgBottom = Color(0xFFF0E1FF),
-    blob1 = Color(0xFF7C93FF), blob2 = Color(0xFF6FD6E8), blob3 = Color(0xFFD59BFF),
+    dark = false, bgTop = Color(0xFFCFDCFF), bgBottom = Color(0xFFEBD3FF),
+    blob1 = Color(0xFF6F8BFF), blob2 = Color(0xFF55D0E8), blob3 = Color(0xFFD08CFF),
     glassFill = Color(0xFFFFFFFF), glassFillStrong = Color(0xFFE8EDFF),
     borderHi = Color(0xFFB9C4F0), borderLo = Color(0xFFD3DAF5),
     text = Color(0xFF14182B), textDim = Color(0xFF55608A),
@@ -76,8 +76,8 @@ private val SoftDark = GlassPalette(
 )
 
 private val SoftLight = GlassPalette(
-    dark = false, bgTop = Color(0xFFF5F1FA), bgBottom = Color(0xFFFBEFEA),
-    blob1 = Color(0xFFC9C3F5), blob2 = Color(0xFFBFE3EA), blob3 = Color(0xFFF6CFDB),
+    dark = false, bgTop = Color(0xFFEDE6FB), bgBottom = Color(0xFFFCE7E2),
+    blob1 = Color(0xFFB5ACF4), blob2 = Color(0xFFA5DCE9), blob3 = Color(0xFFF6B5CB),
     glassFill = Color(0xFFFFFFFF), glassFillStrong = Color(0xFFF0ECF8),
     borderHi = Color(0xFFDCD6EC), borderLo = Color(0xFFE8E3F2),
     text = Color(0xFF2A2740), textDim = Color(0xFF6E6A8A),
