@@ -2,6 +2,7 @@ package com.senzaproject.senzatools.platform.root
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -37,6 +38,7 @@ class ToolkitService : Service() {
         private const val CH = "senza_toolkit"
         private const val NID = 4107
         private const val FGS_SPECIAL_USE = 1 shl 30
+        private const val ACTION_RESWEEP = "com.senzaproject.senzatools.action.RESWEEP"
 
         /** Sesuaikan layanan dengan pengaturan terkini: jalan bila ada fitur aktif, berhenti bila tidak. */
         fun refresh(ctx: Context, s: ServiceLocator) {
@@ -93,6 +95,7 @@ class ToolkitService : Service() {
             return START_NOT_STICKY
         }
         if (sl.brightness.enabled) sl.brightness.start() else sl.brightness.stop()
+        if (intent?.action == ACTION_RESWEEP) onResweep()
         return START_STICKY
     }
 
@@ -100,19 +103,68 @@ class ToolkitService : Service() {
         sl.brightness.onScreenOff()
         if (!sl.hibernation.enabled) return
         val grace = sl.hibernation.delaySec
-        acquireWake(grace * 1000L + 150_000L)
+        acquireWake(grace * 1000L + 240_000L)
         sweepJob?.cancel()
         sweepJob = scope.launch {
             delay(grace * 1000L)
-            try { sl.hibernation.sweep() } catch (_: Throwable) {}
+            try {
+                sl.hibernation.sweep(full = true)
+                // Setelah semua dihentikan, paksa Doze dalam supaya sistem benar-benar tidur.
+                // Layar bisa menyala selagi sapuan berjalan (perintah su tidak bisa dibatalkan): jangan paksa Doze kalau begitu.
+                if (isActive && !interactive()) sl.hibernation.dozeOn()
+            } catch (_: Throwable) {}
             releaseWake()
+            if (isActive && !interactive()) scheduleResweep()
         }
     }
 
     private fun onScreenOn() {
         sl.brightness.onScreenOn()
         sweepJob?.cancel()
+        cancelResweep()
         releaseWake()
+        if (sl.hibernation.enabled && sl.hibernation.forceDoze) {
+            scope.launch { try { sl.hibernation.dozeOff() } catch (_: Throwable) {} }
+        }
+    }
+
+    /** Sapuan ulang berkala selama layar mati: hentikan aplikasi yang dihidupkan lagi oleh sistem (alarm, sinkronisasi, dll). */
+    private fun onResweep() {
+        if (!sl.hibernation.enabled) return
+        if (interactive()) { cancelResweep(); return }
+        acquireWake(180_000L)
+        scope.launch {
+            try {
+                sl.hibernation.sweep(full = false)
+                if (!interactive()) sl.hibernation.dozeOn()
+            } catch (_: Throwable) {}
+            releaseWake()
+            if (!interactive()) scheduleResweep()
+        }
+    }
+
+    private fun interactive(): Boolean = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+
+    private fun resweepIntent(): PendingIntent = PendingIntent.getService(
+        this, 7,
+        Intent(this, ToolkitService::class.java).setAction(ACTION_RESWEEP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    /** Alarm tidak tepat yang boleh jalan saat Doze (tanpa izin alarm tepat). Dipakai tiap ~30 menit saja. */
+    private fun scheduleResweep() {
+        val am = getSystemService(AlarmManager::class.java) ?: return
+        try {
+            am.setAndAllowWhileIdle(
+                AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                android.os.SystemClock.elapsedRealtime() + HibernationEngine.RESWEEP_MIN * 60_000L,
+                resweepIntent()
+            )
+        } catch (_: Throwable) {}
+    }
+
+    private fun cancelResweep() {
+        try { getSystemService(AlarmManager::class.java)?.cancel(resweepIntent()) } catch (_: Throwable) {}
     }
 
     private fun acquireWake(ms: Long) {
@@ -171,6 +223,7 @@ class ToolkitService : Service() {
         }
         if (::sl.isInitialized) sl.brightness.stop()
         sweepJob?.cancel()
+        cancelResweep()
         scope.cancel()
         releaseWake()
         super.onDestroy()

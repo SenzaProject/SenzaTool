@@ -168,12 +168,14 @@ fun HibernationTab(s: ServiceLocator) {
     var white by remember { mutableStateOf(h.whitelist) }
     var on by remember { mutableStateOf(h.enabled) }
     var delayIdx by remember { mutableStateOf(HibernationEngine.DELAYS.indexOf(h.delaySec).coerceAtLeast(0)) }
+    var aggr by remember { mutableStateOf(h.aggressive) }
+    var doze by remember { mutableStateOf(h.forceDoze) }
     var dirty by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { s.booster.listApps().filter { !it.system } } }
+    LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { s.booster.listApps() } }
 
     GlassCard(strong = true) {
         Heading("Hibernation")
@@ -186,7 +188,8 @@ fun HibernationTab(s: ServiceLocator) {
         Heading("1. Whitelist")
         GlassTextField(filter, { filter = it }, "Cari aplikasi (nama atau paket)")
         val q = filter.trim()
-        val shown = apps.filter { q.isEmpty() || it.label.contains(q, true) || it.pkg.contains(q, true) }
+        val shown = apps.filter { !it.system || (aggr && !HibernationEngine.isCore(it.pkg)) }
+            .filter { q.isEmpty() || it.label.contains(q, true) || it.pkg.contains(q, true) }
             .sortedByDescending { it.pkg in white }
             .take(if (q.isEmpty()) 12 else 20)
         if (apps.isEmpty()) Spinner("Memuat daftar aplikasi…")
@@ -205,7 +208,25 @@ fun HibernationTab(s: ServiceLocator) {
     }
 
     GlassCard {
-        Heading("2. Jeda setelah layar mati")
+        Heading("2. Cakupan dan Doze")
+        ChipRow(listOf("Standar", "Agresif"), if (aggr) 1 else 0) {
+            aggr = it == 1
+            h.aggressive = aggr
+            if (h.enabled) dirty = true
+        }
+        Caption(
+            if (aggr) "Agresif: aplikasi pihak ketiga, aplikasi sistem yang sudah diperbarui (Chrome, YouTube, Google), dan aplikasi bawaan berikon (browser/toko vendor, dll). Layanan inti sistem, telepon, jam/alarm, keyboard, dan launcher tidak pernah disentuh."
+            else "Standar: hanya aplikasi pihak ketiga dan aplikasi sistem yang sudah diperbarui."
+        )
+        ChipRow(listOf("Doze paksa: Aktif", "Doze paksa: Mati"), if (doze) 0 else 1) {
+            doze = it == 0
+            h.forceDoze = doze
+        }
+        Caption("Doze paksa memasukkan HP ke mode tidur dalam begitu layar mati, jadi sistem dan aplikasi lain berhenti berjalan di latar belakang. Aplikasi di Whitelist dikecualikan. Selama layar mati, sapuan diulang tiap ${HibernationEngine.RESWEEP_MIN} menit untuk menghentikan aplikasi yang dihidupkan lagi.")
+    }
+
+    GlassCard {
+        Heading("3. Jeda setelah layar mati")
         ChipRow(HibernationEngine.DELAYS.map { if (it == 0) "Langsung" else if (it < 60) "$it detik" else "${it / 60} menit" }, delayIdx) {
             delayIdx = it
             h.delaySec = HibernationEngine.DELAYS[it]
@@ -214,12 +235,12 @@ fun HibernationTab(s: ServiceLocator) {
     }
 
     GlassCard {
-        Heading("3. Aktifkan")
+        Heading("4. Aktifkan")
         if (!on) {
             GlassButton(if (busy) "Menerapkan… (bisa puluhan detik)" else "Aktifkan Hibernation", { confirm = true },
                 Modifier.fillMaxWidth(), primary = true, enabled = rootOk && !busy)
         } else {
-            if (dirty) GlassButton(if (busy) "Menerapkan…" else "Terapkan perubahan Whitelist", {
+            if (dirty) GlassButton(if (busy) "Menerapkan…" else "Terapkan perubahan", {
                 scope.launch {
                     busy = true; msg = null
                     msg = h.sync().message
@@ -245,7 +266,7 @@ fun HibernationTab(s: ServiceLocator) {
 
     if (confirm) ConfirmDialog(
         "Aktifkan Hibernation?",
-        "Semua aplikasi pihak ketiga di luar Whitelist akan dilarang jalan di latar belakang dan dihentikan tiap layar mati. " +
+        "Aplikasi di luar Whitelist (pihak ketiga, dan bila mode Agresif: aplikasi bawaan berikon serta aplikasi sistem yang diperbarui) akan dilarang jalan di latar belakang dan dihentikan tiap layar mati; HP juga dipaksa masuk Doze. " +
             "Notifikasi dari aplikasi itu tidak akan muncul sampai kamu membukanya lagi.\n\n" +
             "Pastikan jam alarm, pesan, dan VPN sudah ada di Whitelist (${white.size} aplikasi sekarang).",
         confirmText = "Aktifkan",
