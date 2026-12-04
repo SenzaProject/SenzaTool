@@ -76,34 +76,56 @@ class SelinuxFixEngine(private val sh: SystemShell, val spec: FixSpec, sleep: (L
     companion object {
         const val WINDOW_S = 30
 
-        private const val TOOLS = "magiskpolicy /data/adb/magisk/magiskpolicy /data/adb/ksu/bin/magiskpolicy /data/adb/ap/bin/magiskpolicy supolicy"
+        /**
+         * Cari alat patch policy: magiskpolicy/supolicy (Magisk, APatch, sebagian KernelSU) atau ksud (KernelSU dan turunannya:
+         * KernelSU Next, KowSU, FinaSU, dst). Hasil: KIND=mp|ksud dan BIN=path.
+         */
+        private val PICK = listOf(
+            "KIND=\"\"; BIN=\"\"",
+            "for c in magiskpolicy /data/adb/magisk/magiskpolicy /data/adb/ksu/bin/magiskpolicy /data/adb/ap/bin/magiskpolicy supolicy; do",
+            "  p=\$(command -v \"\$c\" 2>/dev/null); if [ -n \"\$p\" ]; then KIND=mp; BIN=\"\$p\"; break; fi",
+            "done",
+            "if [ -z \"\$BIN\" ]; then",
+            "  for c in ksud /data/adb/ksud /data/adb/ksu/bin/ksud /data/adb/*/bin/*sud /data/adb/*sud; do",
+            "    p=\$(command -v \"\$c\" 2>/dev/null); if [ -n \"\$p\" ]; then KIND=ksud; BIN=\"\$p\"; break; fi",
+            "  done",
+            "fi"
+        ).joinToString("\n")
 
         /** Skrip yang memasang ulang semua aturan tersimpan. Dipakai app langsung dan tiap boot. */
-        fun bootScript(spec: FixSpec): String = listOf(
+        fun bootScript(spec: FixSpec): String = (listOf(
             "#!/system/bin/sh",
             "# Senza Tools: Fix ${spec.id}. Pasang ulang aturan policy SELinux (live). Aman dijalankan berulang.",
             "D=${spec.dir}",
             "[ -f \"\$D/rules.txt\" ] || exit 0",
-            "MP=\"\"",
-            "for c in $TOOLS; do",
-            "  if command -v \"\$c\" >/dev/null 2>&1; then MP=\"\$c\"; break; fi",
-            "done",
-            "[ -n \"\$MP\" ] || exit 1",
-            "set --",
-            "while IFS= read -r r; do",
-            "  case \"\$r\" in allow\\ *) set -- \"\$@\" \"\$r\" ;; esac",
-            "done < \"\$D/rules.txt\"",
-            "[ \"\$#\" -gt 0 ] || exit 0",
-            "\"\$MP\" --live \"\$@\" || exit 1"
-        ).plus(listOfNotNull(spec.restart)).joinToString("\n")
+            PICK,
+            "if [ \"\$KIND\" = mp ]; then",
+            "  set --",
+            "  while IFS= read -r r; do",
+            "    case \"\$r\" in allow\\ *) set -- \"\$@\" \"\$r\" ;; esac",
+            "  done < \"\$D/rules.txt\"",
+            "  [ \"\$#\" -gt 0 ] || exit 0",
+            "  \"\$BIN\" --live \"\$@\" || exit 1",
+            "elif [ \"\$KIND\" = ksud ]; then",
+            "  \"\$BIN\" sepolicy apply \"\$D/rules.txt\" || exit 1",
+            "else",
+            "  exit 1",
+            "fi"
+        ) + listOfNotNull(spec.restart)).joinToString("\n")
     }
 
     private val selinux = SelinuxEngine(sh, sleep)
 
+    /** "mp:/path" atau "ksud:/path"; null bila tidak ada alat patch policy. */
     private fun policyTool(): String? {
-        val cmd = "for c in $TOOLS; do p=\$(command -v \"\$c\" 2>/dev/null); if [ -n \"\$p\" ]; then echo \"\$p\"; break; fi; done"
-        val r = sh.root(cmd, "cari magiskpolicy", 8_000, 5)
-        return r.lines.firstOrNull { it.isNotBlank() }?.trim()
+        val r = sh.root("$PICK\n[ -n \"\$BIN\" ] && echo \"\$KIND:\$BIN\"", "cari alat patch policy", 8_000, 5)
+        return r.lines.firstOrNull { it.startsWith("mp:") || it.startsWith("ksud:") }?.trim()
+    }
+
+    /** Daftar singkat isi /data/adb untuk membantu diagnosis bila alat tidak ditemukan. */
+    private fun adbHint(): String {
+        val r = sh.root("ls /data/adb /data/adb/ksu/bin 2>/dev/null | head -n 30", "lihat /data/adb", 8_000, 30)
+        return r.lines.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ").take(200)
     }
 
     /** Aturan yang sudah tersimpan dari perbaikan sebelumnya. */
@@ -116,7 +138,10 @@ class SelinuxFixEngine(private val sh: SystemShell, val spec: FixSpec, sleep: (L
     /** Langkah 1: SELinux sementara Permissive. Setelah ini pengguna memakai fiturnya selama [WINDOW_S] detik. */
     fun start(): Start {
         if (!sh.rootVerified) return Start(false, "Butuh akses root yang sudah diverifikasi.", false)
-        if (policyTool() == null) return Start(false, "magiskpolicy tidak ditemukan. Butuh Magisk, KernelSU, atau APatch.", false)
+        if (policyTool() == null) {
+            val hint = adbHint()
+            return Start(false, "Alat patch policy (magiskpolicy / ksud) tidak ditemukan." + if (hint.isNotEmpty()) " Isi /data/adb: $hint" else "", false)
+        }
         val wasEnforcing = selinux.status().mode == "Enforcing"
         if (wasEnforcing) {
             // Pengaman: bila aplikasi dimatikan sistem di tengah jalan, root mengembalikan Enforcing sendiri.

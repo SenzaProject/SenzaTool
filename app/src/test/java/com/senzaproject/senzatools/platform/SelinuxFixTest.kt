@@ -47,6 +47,7 @@ class SelinuxFixTest {
         assertTrue(s.startsWith("#!/system/bin/sh"))
         assertTrue(s.contains("D=/data/adb/senza_hotspot"))
         assertTrue(s.contains("--live"))
+        assertTrue(s.contains("sepolicy apply"))   // KernelSU Next / KowSU / FinaSU
     }
 
     @Test fun startNeedsRoot() {
