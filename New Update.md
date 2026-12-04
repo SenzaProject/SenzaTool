@@ -1,3 +1,10 @@
+# Senza Tools (next)
+
+## New: Fix Hotspot
+Toolkit → Jaringan → Fix Hotspot. Fixes hotspot turning off / not starting when SELinux is Enforcing.
+
+---
+
 # Senza Tools 1.2.2
 
 ## New: Advanced Menu

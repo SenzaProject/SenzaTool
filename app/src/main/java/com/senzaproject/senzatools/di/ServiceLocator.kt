@@ -27,6 +27,7 @@ class ServiceLocator(val app: Application) {
     val dns by lazy { com.senzaproject.senzatools.platform.root.DnsTuner(app, access) }
     val logs by lazy { com.senzaproject.senzatools.platform.root.LogTools(access) }
     val selinux by lazy { com.senzaproject.senzatools.platform.root.SelinuxControl(access) }
+    val hotspotFix by lazy { com.senzaproject.senzatools.platform.root.HotspotFixEngine(com.senzaproject.senzatools.platform.root.AccessShell(access)) }
     val zram by lazy { com.senzaproject.senzatools.platform.root.ZramTuner(app, access) }
     val rotation by lazy { com.senzaproject.senzatools.platform.root.RotationTweak(app, access) }
     val daemon by lazy { com.senzaproject.senzatools.platform.root.ToolkitDaemon(app, operationLog) }
