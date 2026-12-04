@@ -1,7 +1,7 @@
 # Senza Tools (next)
 
-## New: Fix Hotspot
-Toolkit → Jaringan → Fix Hotspot. Fixes hotspot turning off / not starting when SELinux is Enforcing.
+## New: Fix Hotspot and Fix NFC
+Toolkit → Jaringan → Fix Hotspot and Fix NFC. Fix hotspot / NFC not working when SELinux is Enforcing.
 
 ---
 

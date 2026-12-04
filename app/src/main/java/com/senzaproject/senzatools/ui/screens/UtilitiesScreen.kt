@@ -58,7 +58,8 @@ fun UtilitiesScreen(s: ServiceLocator) {
         FeatureGroup("Jaringan", listOf(
             Feature("DNS", Icons.Rounded.Dns) { DnsTab(s) },
             Feature("Sinyal", Icons.Rounded.SignalCellularAlt) { SignalTab(s) },
-            Feature("Fix Hotspot", Icons.Rounded.WifiTethering) { HotspotFixTab(s) }
+            Feature("Fix Hotspot", Icons.Rounded.WifiTethering) { HotspotFixTab(s) },
+            Feature("Fix NFC", Icons.Rounded.Nfc) { NfcFixTab(s) }
         )),
         FeatureGroup("Sistem & Log", listOf(
             Feature("Logcat", Icons.Rounded.BugReport) { LogcatTab(s) },
