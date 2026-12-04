@@ -72,4 +72,20 @@ class SelinuxFixTest {
         assertTrue(s.contains("D=/data/adb/senza_nfc"))
         assertTrue(s.contains("ctl.restart"))
     }
+
+    @Test fun strongModeAddsPermissiveDomainsAndWindowRules() {
+        val den = SelinuxAnalyzer.parse(listOf(
+            avc(1, "hal_wifi_hostapd_default", "netd", "unix_stream_socket", "connectto", "hostapd"),
+            avc(2, "netd", "wifi_data_file", "file", "read"),
+            avc(3, "surfaceflinger", "gpu_device", "chr_file", "ioctl"),
+            avc(4, "untrusted_app", "gpu_device", "chr_file", "ioctl")
+        ).joinToString("\n"))
+        val perm = FixRules.permissiveDomains(FixSpecs.HOTSPOT, den)
+        assertEquals(listOf("permissive hal_wifi_hostapd_default"), perm)   // netd tidak pernah dijadikan permissive
+        val win = FixRules.selectWindow(den)
+        assertTrue(win.any { it.contains("surfaceflinger") })
+        assertFalse(win.any { it.contains("untrusted_app") })
+        assertTrue(FixRules.valid("permissive hal_wifi_hostapd_default"))
+        assertFalse(FixRules.valid("permissive x; reboot"))
+    }
 }

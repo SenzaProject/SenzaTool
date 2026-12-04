@@ -37,12 +37,22 @@ object FixRules {
     private val CLASS = Regex("^[a-z0-9_]+$")
     private val PERMS = Regex("^[a-z0-9_]+( [a-z0-9_]+)*$")
     private val LINE = Regex("^allow [A-Za-z0-9_]+ [A-Za-z0-9_]+ [a-z0-9_]+ \\{ [a-z0-9_]+( [a-z0-9_]+)* \\}$")
+    private val PERM_LINE = Regex("^permissive [A-Za-z0-9_]+$")
     private val BLOCKED_SOURCE = setOf("su", "magisk", "shell", "adbd")
+    private val NEVER_PERMISSIVE = setOf(
+        "init", "vendor_init", "kernel", "system_server", "zygote", "netd", "servicemanager", "hwservicemanager",
+        "vold", "keystore", "su", "magisk"
+    )
+
+    private fun blocked(d: AvcDenial): Boolean {
+        val s = d.sType
+        return s in BLOCKED_SOURCE || s.startsWith("untrusted_app") || s == "isolated_app" || s == "ephemeral_app" ||
+            d.tType == "su" || d.tType == "magisk"
+    }
 
     fun related(spec: FixSpec, d: AvcDenial): Boolean {
         val s = d.sType
-        if (s in BLOCKED_SOURCE || s.startsWith("untrusted_app") || s == "isolated_app" || s == "ephemeral_app") return false
-        if (d.tType == "su" || d.tType == "magisk") return false
+        if (blocked(d)) return false
         val re = spec.related
         return re.containsMatchIn(s) || re.containsMatchIn(d.tType) || (d.comm?.let { re.containsMatchIn(it) } == true)
     }
@@ -55,7 +65,17 @@ object FixRules {
     fun select(spec: FixSpec, list: List<AvcDenial>, max: Int = MAX): List<String> =
         list.filter { related(spec, it) }.mapNotNull { rule(it) }.distinct().take(max)
 
-    fun valid(line: String): Boolean = LINE.matches(line)
+    /** Mode kuat: semua denial selama jendela (bukan hanya yang namanya cocok), selain domain aplikasi. */
+    fun selectWindow(list: List<AvcDenial>, max: Int = MAX): List<String> =
+        list.filter { !blocked(it) }.mapNotNull { rule(it) }.distinct().take(max)
+
+    /** Mode kuat: jadikan domain layanan terkait (hostapd, wificond, nfc, ...) permissive, melewati denial yang tidak tercatat (dontaudit). */
+    fun permissiveDomains(spec: FixSpec, list: List<AvcDenial>): List<String> =
+        list.filter { related(spec, it) }.map { it.sType }
+            .filter { TYPE.matches(it) && it !in NEVER_PERMISSIVE && spec.related.containsMatchIn(it) }
+            .distinct().take(10).map { "permissive $it" }
+
+    fun valid(line: String): Boolean = LINE.matches(line) || PERM_LINE.matches(line)
 
     /** Gabung aturan lama (yang masih valid) dengan yang baru, tanpa duplikat, urut abjad. */
     fun merge(old: List<String>, fresh: List<String>): List<String> =
@@ -102,7 +122,7 @@ class SelinuxFixEngine(private val sh: SystemShell, val spec: FixSpec, sleep: (L
             "if [ \"\$KIND\" = mp ]; then",
             "  set --",
             "  while IFS= read -r r; do",
-            "    case \"\$r\" in allow\\ *) set -- \"\$@\" \"\$r\" ;; esac",
+            "    case \"\$r\" in allow\\ *|permissive\\ *) set -- \"\$@\" \"\$r\" ;; esac",
             "  done < \"\$D/rules.txt\"",
             "  [ \"\$#\" -gt 0 ] || exit 0",
             "  \"\$BIN\" --live \"\$@\" || exit 1",
@@ -115,6 +135,18 @@ class SelinuxFixEngine(private val sh: SystemShell, val spec: FixSpec, sleep: (L
     }
 
     private val selinux = SelinuxEngine(sh, sleep)
+
+    /** Catatan langkah terakhir (alat, mode, denial terbaca/tidak terpilih, hasil pasang) untuk dibagikan saat debugging. */
+    @Volatile
+    var report: String = ""
+        private set
+
+    private fun log(line: String) { report += line + "\n" }
+
+    @Volatile
+    private var startUptime = 0.0
+
+    private val TS = Regex("""\[\s*(\d+\.\d+)\]""")
 
     /** "mp:/path" atau "ksud:/path"; null bila tidak ada alat patch policy. */
     private fun policyTool(): String? {
@@ -137,12 +169,19 @@ class SelinuxFixEngine(private val sh: SystemShell, val spec: FixSpec, sleep: (L
 
     /** Langkah 1: SELinux sementara Permissive. Setelah ini pengguna memakai fiturnya selama [WINDOW_S] detik. */
     fun start(): Start {
+        report = ""
+        startUptime = sh.readFile("/proc/uptime")?.trim()?.split(" ")?.firstOrNull()?.toDoubleOrNull() ?: 0.0
         if (!sh.rootVerified) return Start(false, "Butuh akses root yang sudah diverifikasi.", false)
-        if (policyTool() == null) {
+        val tool = policyTool()
+        if (tool == null) {
             val hint = adbHint()
+            log("alat patch: tidak ditemukan. /data/adb: $hint")
             return Start(false, "Alat patch policy (magiskpolicy / ksud) tidak ditemukan." + if (hint.isNotEmpty()) " Isi /data/adb: $hint" else "", false)
         }
-        val wasEnforcing = selinux.status().mode == "Enforcing"
+        log("alat patch: $tool")
+        val st0 = selinux.status()
+        val wasEnforcing = st0.mode == "Enforcing"
+        log("mode awal: ${st0.mode ?: "?"} (${st0.describe()})")
         if (wasEnforcing) {
             // Pengaman: bila aplikasi dimatikan sistem di tengah jalan, root mengembalikan Enforcing sendiri.
             sh.root(
@@ -150,6 +189,7 @@ class SelinuxFixEngine(private val sh: SystemShell, val spec: FixSpec, sleep: (L
                 "pengaman Enforcing", 8_000, 5
             )
             val r = selinux.setPermissive(true)
+            log("setenforce 0: ${if (r.ok) "berhasil" else "GAGAL"} - ${r.message}")
             if (!r.ok) {
                 restore(true)
                 return Start(false, r.message, true)
@@ -161,20 +201,39 @@ class SelinuxFixEngine(private val sh: SystemShell, val spec: FixSpec, sleep: (L
     }
 
     /** Langkah 2: baca denial, pasang aturan, lalu kembalikan SELinux seperti semula. */
-    fun finish(wasEnforcing: Boolean): Res {
+    fun finish(wasEnforcing: Boolean, strong: Boolean = false): Res {
         val res = try {
-            work()
+            work(strong)
         } catch (e: Throwable) {
             Res(false, "Gagal: ${e.message ?: e.javaClass.simpleName}")
         }
         val back = restore(wasEnforcing)
+        log("mode akhir: ${selinux.status().mode ?: "?"}")
         return if (back.ok) res else Res(false, res.message + " " + back.message)
     }
 
-    private fun work(): Res {
+    private fun work(strong: Boolean): Res {
         val scan = selinux.scanDenials()
+        log("denial dibaca: ${scan.denials.size} kelompok, ${scan.totalEvents} kejadian | " + scan.sources.joinToString(" | ") { "${it.name}: ${it.note}" })
         if (scan.denials.isEmpty() && !scan.complete) return Res(false, "Log denial tidak terbaca lengkap. Coba lagi.")
-        val fresh = FixRules.select(spec, scan.denials)
+        var fresh = FixRules.select(spec, scan.denials)
+        if (strong) {
+            val (txt, _) = selinux.captureAvcText("dmesg")
+            val win = txt?.lineSequence()
+                ?.filter { l -> TS.find(l)?.groupValues?.get(1)?.toDoubleOrNull()?.let { it >= startUptime - 2.0 } == true }
+                ?.joinToString("\n").orEmpty()
+            val winDen = com.senzaproject.senzatools.analyzer.system.SelinuxAnalyzer.parse(win)
+            log("mode kuat: ${winDen.size} kelompok denial selama jendela (dmesg sejak ${startUptime.toInt()}s)")
+            fresh = (fresh + FixRules.selectWindow(winDen) + FixRules.permissiveDomains(spec, scan.denials + winDen))
+                .distinct().take(FixRules.MAX * 2)
+        }
+        log("terpilih sebagai ${spec.id}: ${fresh.size}")
+        fresh.forEach { log("  $it") }
+        val skipped = scan.denials.filter { !FixRules.related(spec, it) }.take(15)
+        if (skipped.isNotEmpty()) {
+            log("tidak terpilih (teratas):")
+            skipped.forEach { log("  ${it.sType} -> ${it.tType} ${it.tclass} { ${it.perms} } x${it.count}") }
+        }
         if (fresh.isEmpty()) return Res(false, "Tidak ada denial ${spec.id} yang terbaca. Coba lagi, lalu gunakan fiturnya saat hitung mundur.")
         val all = FixRules.merge(savedRules(), fresh)
         val inst = install(all)
@@ -190,6 +249,7 @@ class SelinuxFixEngine(private val sh: SystemShell, val spec: FixSpec, sleep: (L
             append("chmod 755 ${spec.boot} && cp ${spec.boot} ${spec.service} && chmod 755 ${spec.service} && sh ${spec.boot}")
         }
         val r = sh.root(cmd, "pasang aturan ${spec.id}", 30_000, 20)
+        log("pasang: ${if (r.ok) "ok" else "GAGAL (kode ${r.exitCode})"} ${r.lines.take(3).joinToString(" | ")} ${r.stderr.take(100)}".trim())
         if (r.ok) return Res(true, "")
         val why = r.stderr.ifBlank { r.lines.lastOrNull().orEmpty() }.trim().take(120)
         return Res(false, "Gagal memasang aturan ke policy. $why".trim())

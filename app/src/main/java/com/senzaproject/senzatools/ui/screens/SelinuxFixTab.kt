@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import com.senzaproject.senzatools.di.ServiceLocator
 import com.senzaproject.senzatools.platform.root.SelinuxFixEngine
 import com.senzaproject.senzatools.ui.components.*
@@ -29,6 +30,7 @@ fun NfcFixTab(s: ServiceLocator) = SelinuxFixTab(s, s.nfcFix, "Fix NFC", "Fix NF
 @Composable
 fun SelinuxFixTab(s: ServiceLocator, e: SelinuxFixEngine, title: String, desc: String, prompt: String) {
     val g = LocalGlass.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val rootOk = s.access.isRootVerified
 
@@ -37,8 +39,9 @@ fun SelinuxFixTab(s: ServiceLocator, e: SelinuxFixEngine, title: String, desc: S
     var left by remember { mutableStateOf(0) }
     var msg by remember { mutableStateOf<String?>(null) }
     var msgOk by remember { mutableStateOf(true) }
-    var confirm by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<Boolean?>(null) }   // null = tutup; true = mode kuat
     var confirmRemove by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf("") }
 
     LaunchedEffect(rootOk) {
         if (rootOk) saved = withContext(Dispatchers.IO) { e.savedRules().size }
@@ -50,35 +53,48 @@ fun SelinuxFixTab(s: ServiceLocator, e: SelinuxFixEngine, title: String, desc: S
         if (!rootOk) Caption("Butuh akses root. Izinkan di root manager, lalu tekan Minta izin root di Tools → Akses.", color = g.warn)
         saved?.let { if (it > 0) StatusPill("$it aturan terpasang", g.good) }
         if (left > 0) Body("$prompt ${left}s", color = g.warn)
-        GlassButton(if (busy) "Memproses…" else title, { confirm = true }, Modifier.fillMaxWidth(), primary = true, enabled = rootOk && !busy)
+        GlassButton(if (busy) "Memproses…" else title, { confirm = false }, Modifier.fillMaxWidth(), primary = true, enabled = rootOk && !busy)
+        if ((saved ?: 0) > 0) {
+            GlassButton("$title (kuat)", { confirm = true }, Modifier.fillMaxWidth(), enabled = rootOk && !busy)
+        }
         if ((saved ?: 0) > 0) {
             GlassButton("Hapus $title", { confirmRemove = true }, Modifier.fillMaxWidth(), enabled = rootOk && !busy)
         }
         msg?.let { Body(it, color = if (msgOk) g.good else g.bad) }
     }
 
-    if (confirm) {
+    if (report.isNotBlank()) {
+        GlassCard {
+            Caption("Laporan")
+            Mono(report.trim(), size = 10)
+            GlassButton("Salin laporan", { copyText(ctx, "laporan ${e.spec.id}", report) }, Modifier.fillMaxWidth())
+        }
+    }
+
+    confirm?.let { strong ->
         ConfirmDialog(
-            title,
-            "SELinux dibuat Permissive selama ${SelinuxFixEngine.WINDOW_S} detik, lalu kembali Enforcing otomatis. Gunakan fiturnya saat hitung mundur berjalan.",
+            if (strong) "$title (kuat)" else title,
+            "SELinux dibuat Permissive selama ${SelinuxFixEngine.WINDOW_S} detik, lalu kembali Enforcing otomatis. Gunakan fiturnya saat hitung mundur berjalan." +
+                if (strong) " Mode kuat juga menjadikan layanan terkait permissive dan memakai semua denial selama jendela; keamanan sedikit turun." else "",
             confirmText = "Mulai",
             onConfirm = {
-                confirm = false
+                confirm = null
                 scope.launch {
                     busy = true; msg = null
                     val st = withContext(Dispatchers.IO) { e.start() }
                     if (!st.ok) {
-                        msg = st.message; msgOk = false; busy = false
+                        msg = st.message; msgOk = false; busy = false; report = e.report
                         return@launch
                     }
                     var finished = false
                     try {
                         for (i in SelinuxFixEngine.WINDOW_S downTo 1) { left = i; delay(1000) }
                         left = 0
-                        val r = withContext(Dispatchers.IO) { e.finish(st.wasEnforcing) }
+                        val r = withContext(Dispatchers.IO) { e.finish(st.wasEnforcing, strong) }
                         finished = true
                         msg = r.message; msgOk = r.ok
                         saved = withContext(Dispatchers.IO) { e.savedRules().size }
+                        report = e.report
                     } finally {
                         left = 0
                         if (!finished) withContext(NonCancellable + Dispatchers.IO) { e.restore(st.wasEnforcing) }
@@ -86,7 +102,7 @@ fun SelinuxFixTab(s: ServiceLocator, e: SelinuxFixEngine, title: String, desc: S
                     }
                 }
             },
-            onDismiss = { confirm = false }
+            onDismiss = { confirm = null }
         )
     }
 
