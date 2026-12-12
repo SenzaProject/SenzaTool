@@ -34,7 +34,8 @@ class BootReceiver : BroadcastReceiver() {
                             "[ -f /data/adb/senza_dram/boot.sh ] && sh /data/adb/senza_dram/boot.sh; " +
                             "[ -f /data/adb/senza_color/boot.sh ] && sh /data/adb/senza_color/boot.sh; " +
                             "[ -f /data/adb/senza_hotspot/boot.sh ] && sh /data/adb/senza_hotspot/boot.sh; " +
-                            "[ -f /data/adb/senza_nfc/boot.sh ] && sh /data/adb/senza_nfc/boot.sh; true"
+                            "[ -f /data/adb/senza_nfc/boot.sh ] && sh /data/adb/senza_nfc/boot.sh; " +
+                            "[ -f /data/adb/senza_touch/boot.sh ] && sh /data/adb/senza_touch/boot.sh; true"
                     ),
                     40_000
                 )

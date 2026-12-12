@@ -49,6 +49,8 @@ class AdvancedLogicTest {
     fun tierDanReset() {
         assertEquals("kelas 120 Hz", TouchRateMeter.tier(120f))
         assertEquals("kelas 240–250 Hz", TouchRateMeter.tier(249f))
+        assertEquals("kelas 360 Hz", TouchRateMeter.tier(360f))
+        assertEquals("kelas 480 Hz", TouchRateMeter.tier(470f))
         val m = TouchRateMeter(); m.startStroke(); m.addSamples(ticks(0, 20, 4)); m.reset()
         assertEquals(0f, m.currentHz(), 0f); assertEquals(0L, m.totalSamples)
     }

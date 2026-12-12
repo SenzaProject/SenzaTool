@@ -58,6 +58,7 @@ import kotlin.math.roundToInt
 fun AdvancedScreen(s: ServiceLocator) {
     FeatureHub("Advanced", "Fitur lanjutan, dikelompokkan menurut fungsi", listOf(
         FeatureGroup("Sentuhan", listOf(
+            Feature("Boost Touch", Icons.Rounded.Speed) { BoostTouchTab(s) },
             Feature("Sampling Rate", Icons.Rounded.TouchApp) { SamplingTab() }
         )),
         FeatureGroup("Memori", listOf(
@@ -93,7 +94,7 @@ private data class RateSnap(val cur: Float = 0f, val peak: Float = 0f, val avg: 
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun SamplingTab() {
+internal fun SamplingTab() {
     val g = LocalGlass.current
     val meter = remember { TouchRateMeter() }
     var snap by remember { mutableStateOf(RateSnap()) }

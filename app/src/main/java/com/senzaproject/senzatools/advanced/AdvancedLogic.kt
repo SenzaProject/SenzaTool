@@ -75,7 +75,7 @@ class TouchRateMeter(private val windowMs: Long = 500L, private val minSamplesFo
     }
 
     companion object {
-        const val MAX_SCALE_HZ = 250
+        const val MAX_SCALE_HZ = 500
 
         /** Kelas sampling rate terdekat untuk tampilan. */
         fun tier(hz: Float): String = when {
@@ -84,7 +84,9 @@ class TouchRateMeter(private val windowMs: Long = 500L, private val minSamplesFo
             hz < 105f -> "kelas 90 Hz"
             hz < 150f -> "kelas 120 Hz"
             hz < 210f -> "kelas 180 Hz"
-            else -> "kelas 240–250 Hz"
+            hz < 300f -> "kelas 240–250 Hz"
+            hz < 420f -> "kelas 360 Hz"
+            else -> "kelas 480 Hz"
         }
     }
 }

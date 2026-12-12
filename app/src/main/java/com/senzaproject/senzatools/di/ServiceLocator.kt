@@ -43,6 +43,11 @@ class ServiceLocator(val app: Application) {
     val uiPrefs by lazy { UiPrefs(app) }
     val flashTool by lazy { com.senzaproject.senzatools.platform.flashtool.FlashToolEngine(app, operationLog) }
     val romFlash by lazy { com.senzaproject.senzatools.platform.romflash.RomFlashEngine(app, access) }
+    val boostTouch by lazy {
+        com.senzaproject.senzatools.platform.root.BoostTouchEngine(
+            com.senzaproject.senzatools.platform.root.AccessShell(access)
+        ) { app.assets.open("senza_touch.sh").bufferedReader().use { it.readText() } }
+    }
     val dram by lazy { com.senzaproject.senzatools.advanced.DramTuner(app, access) }
     val idleRam by lazy { com.senzaproject.senzatools.advanced.IdleRam(app, access) }
     val unreal by lazy { com.senzaproject.senzatools.advanced.UnrealGfx(app, access) }
